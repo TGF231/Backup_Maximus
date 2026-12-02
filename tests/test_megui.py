@@ -176,5 +176,80 @@ class IconeTest(unittest.TestCase):
         self.assertFalse(app.windowIcon().isNull())
 
 
+class MolduraTest(unittest.TestCase):
+    """Barra de título própria em toda janela; botão compacto sem brilho."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            raise unittest.SkipTest("PySide6 nao instalado")
+        from backup_maximus.ui import theme
+        cls.app = QApplication.instance() or QApplication([])
+        theme.iniciar(cls.app, False)
+
+    def _mostrar(self, janela):
+        janela.show()
+        self.addCleanup(janela.close)
+        self.app.processEvents()
+        return janela
+
+    def test_dialogo_ganha_barra_so_com_fechar(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QDialog
+        d = QDialog()
+        d.setWindowTitle("Backup Maximus — Acesso restrito")
+        self._mostrar(d)
+        self.assertTrue(d.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        barra = d._megui_barra
+        self.assertEqual(barra.app.text(), "Backup Maximus")
+        self.assertEqual(barra.contexto.text(), "Acesso restrito")
+        from backup_maximus.ui.moldura import BotaoJanela
+        self.assertEqual([b.tipo for b in barra.findChildren(BotaoJanela)], ["fechar"])
+
+    def test_janela_redimensionavel_maximiza(self):
+        from PySide6.QtWidgets import QWidget
+        from backup_maximus.ui.moldura import BotaoJanela
+        w = self._mostrar(QWidget())
+        tipos = [b.tipo for b in w._megui_barra.findChildren(BotaoJanela)]
+        self.assertEqual(tipos, ["minimizar", "maximizar", "fechar"])
+
+    def test_titulo_acompanha_a_janela(self):
+        from PySide6.QtWidgets import QWidget
+        w = self._mostrar(QWidget())
+        w.setWindowTitle("Backup Maximus — Executando")
+        self.assertEqual(w._megui_barra.contexto.text(), "Executando")
+
+    def test_conteudo_nao_perde_altura(self):
+        # Quem fixou o tamanho no Designer ganha a barra por cima, não por dentro.
+        from PySide6.QtWidgets import QDialog
+        from backup_maximus.ui.moldura import ALTURA, BORDA
+        d = QDialog()
+        d.setFixedSize(300, 200)
+        self._mostrar(d)
+        self.assertEqual(d.size().toTuple(), (300 + 2 * BORDA, 200 + ALTURA + 2 * BORDA))
+
+    def test_titulo_do_aviso_nao_corta(self):
+        from PySide6.QtWidgets import QMessageBox
+        m = QMessageBox(QMessageBox.Icon.Warning, "Backup Maximus — Aviso", "x")
+        self._mostrar(m)
+        self.app.processEvents()
+        self.assertGreaterEqual(m.width(), m._megui_barra.minimumSizeHint().width())
+
+    def test_botao_de_acento_sem_brilho(self):
+        from PySide6.QtWidgets import QPushButton
+        b = QPushButton("OK")
+        b.setProperty("role", "accent")
+        self._mostrar(b)
+        self.assertIsNone(b.graphicsEffect())
+
+    def test_escotilha_devolve_a_moldura_do_windows(self):
+        from unittest import mock
+        from backup_maximus.ui import moldura
+        with mock.patch.dict(os.environ, {moldura.ESCOTILHA: "1"}):
+            self.assertTrue(moldura.nativa())
+
+
 if __name__ == "__main__":
     unittest.main()

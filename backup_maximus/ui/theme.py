@@ -18,9 +18,14 @@ Três usos do acento, e a diferença importa:
 * `accent_soft` é **seleção**: o texto continua por cima, em `ink`.
 
 O que o QSS não alcança vem por código, como no kit PySide6 do MegUI: a
-sombra elevada de lista e cartão e o brilho da ação primária são
-`QGraphicsDropShadowEffect` (`aplicar_efeitos`), na primeira camada do token —
-o Qt só desenha uma. A subida de 2px no hover não existe no QSS e fica de fora.
+sombra elevada de lista e cartão é `QGraphicsDropShadowEffect`
+(`aplicar_efeitos`), na primeira camada do token — o Qt só desenha uma. A
+barra de título é a de `moldura.py`.
+
+Fica de fora, de propósito: a subida de 2px no hover (o QSS não tem
+transform) e o brilho do acento. O brilho é da ação primária flutuante de
+48px; nos botões compactos daqui, de 28px, o efeito do Qt sai como uma mancha
+torta ao lado do botão, não como luz embaixo dele.
 """
 
 from __future__ import annotations
@@ -115,11 +120,13 @@ def iniciar(app, dark: bool) -> None:
     é montado depois mede com a fonte e o padding do tema.
     """
     from PySide6.QtGui import QIcon
+    from . import moldura
     app.setStyle("Fusion")
     carregar_fontes()
     app.setWindowIcon(QIcon(ICONE))
     set_dark(dark)
     app.setStyleSheet(stylesheet())
+    moldura.instalar(app)
     global _filtro
     if _filtro is None:
         _filtro = _criar_filtro()(app)
@@ -127,7 +134,7 @@ def iniciar(app, dark: bool) -> None:
     aplicar_efeitos()
 
 
-# ------------------------------------------------------- sombra e brilho
+# ---------------------------------------------------------------- sombra
 _SOMBRA = re.compile(r"(-?\d+)(?:px)?\s+(-?\d+)(?:px)?\s+(\d+)(?:px)?\s+(#[0-9A-Fa-f]{6,8})")
 _filtro = None
 
@@ -154,27 +161,8 @@ def _sombra(widget) -> None:
     widget.setGraphicsEffect(efeito)
 
 
-def _brilho(widget) -> None:
-    """O acento a 55% embaixo da ação primária; some com ela desabilitada."""
-    from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QColor
-    from PySide6.QtWidgets import QGraphicsDropShadowEffect
-    y, blur = (int(v) for v in re.findall(r"\d+", ELEVACAO["brilhoAcao"])[1:3])
-    r, g, b, a = re.findall(r"[\d.]+", ELEVACAO["brilho"])
-    efeito = QGraphicsDropShadowEffect(widget)
-    # O botão daqui é compacto (28px), não a ação flutuante de 48: mesma cor,
-    # metade do alcance, para o brilho não cobrir o botão de baixo.
-    efeito.setOffset(QPointF(0, y // 4))
-    efeito.setBlurRadius(blur // 2)
-    efeito.setColor(QColor(int(r), int(g), int(b), int(float(a) * 255)))
-    efeito.setEnabled(widget.isEnabled())
-    widget.setGraphicsEffect(efeito)
-
-
 def _efeito_de(widget):
-    from PySide6.QtWidgets import QFrame, QListWidget, QPushButton, QTreeWidget
-    if isinstance(widget, QPushButton) and widget.property("role") == "accent":
-        return _brilho
+    from PySide6.QtWidgets import QFrame, QListWidget, QTreeWidget
     if isinstance(widget, (QListWidget, QTreeWidget)):
         return _sombra
     if isinstance(widget, QFrame) and widget.property("role") == "rule":
@@ -183,7 +171,7 @@ def _efeito_de(widget):
 
 
 def aplicar_efeitos() -> None:
-    """(Re)aplica sombra e brilho em tudo o que existe — a cor é do tema."""
+    """(Re)aplica a sombra em tudo o que existe — a cor é do tema."""
     from PySide6.QtWidgets import QApplication
     for widget in QApplication.allWidgets():
         efeito = _efeito_de(widget)
@@ -195,18 +183,14 @@ def _criar_filtro():
     from PySide6.QtCore import QEvent, QObject
 
     class Efeitos(QObject):
-        """Widget novo ganha o efeito ao aparecer; o brilho segue o enabled."""
+        """Widget novo ganha a sombra ao aparecer."""
 
         def eventFilter(self, obj, evento):
-            tipo = evento.type()
-            if tipo == QEvent.Type.Show and obj.isWidgetType() \
+            if evento.type() == QEvent.Type.Show and obj.isWidgetType() \
                     and obj.graphicsEffect() is None:
                 efeito = _efeito_de(obj)
                 if efeito is not None:
                     efeito(obj)
-            elif tipo == QEvent.Type.EnabledChange and obj.isWidgetType() \
-                    and obj.graphicsEffect() is not None and _efeito_de(obj) is _brilho:
-                obj.graphicsEffect().setEnabled(obj.isEnabled())
             return False
 
     return Efeitos
@@ -248,6 +232,19 @@ QWidget {{
 }}
 QDialog, QMessageBox {{ background: {p.bg}; }}
 QMessageBox QLabel {{ color: {p.ink}; }}
+
+/* ------------------------------------------------------ barra de título
+   Desenhada pelo programa (moldura.py), no fundo da janela, sem divisória.
+   Nome em peso forte, contexto em ink2; fechar fica vermelho no hover. */
+*[moldura="true"] {{ border: 1px solid {p.border}; }}
+QWidget[role="barraTitulo"] {{ background: {p.bg}; border: none; }}
+QLabel[role="app"] {{ color: {p.ink}; font-weight: 700; }}
+QLabel[role="contexto"] {{ color: {p.ink2}; }}
+QToolButton[role="botaoJanela"] {{
+    background: transparent; border: none; border-radius: {_RAIO}px; padding: 0;
+}}
+QToolButton[role="botaoJanela"]:hover {{ background: {p.surface2}; }}
+QToolButton[role="botaoJanela"][perigo="true"]:hover {{ background: {p.bad}; }}
 
 /* ---------------------------------------------------------------- abas
    Aba = rótulo solto em ink2; a ativa é uma pílula em surface2 com contorno

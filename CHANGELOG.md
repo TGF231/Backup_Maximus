@@ -43,6 +43,24 @@ Nada ainda.
 
 ---
 
+## [3.3.0] — 2026-12-02
+
+### Alterado
+- **Barra de título própria do MegUI** em todas as janelas: principal,
+  progresso, lembrete, senha e avisos. Ícone, nome do programa em destaque e o
+  contexto da tela ao lado; diálogo só tem *Fechar*, a janela principal
+  também minimiza e maximiza. Arrastar, encaixar nas bordas da tela (Aero
+  Snap) e redimensionar pela borda continuam funcionando. Se a barra der
+  problema numa máquina, `BACKUP_MAXIMUS_BARRA_NATIVA=1` no ambiente devolve a
+  barra do Windows.
+
+### Corrigido
+- Mancha vermelha torta ao lado dos botões de acento (*OK*, *Executar backup
+  agora*): o brilho saiu. Ele é da ação flutuante grande do MegUI e não
+  funciona em botão compacto.
+
+---
+
 ## [3.2.0] — 2026-12-02
 
 ### Alterado
