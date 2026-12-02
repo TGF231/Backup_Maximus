@@ -43,6 +43,23 @@ Nada ainda.
 
 ---
 
+## [3.2.0] — 2026-12-02
+
+### Alterado
+- **Ícone novo** no executável, no instalador, na janela, na barra de tarefas e
+  na bandeja do lembrete. Antes a janela abria com o ícone genérico do Qt e a
+  bandeja usava um desenho próprio. O arquivo tem de 16 a 256px, para não sair
+  borrado na barra de tarefas.
+- Interface com os detalhes atuais do kit PySide6 do **MegUI**: estilo base
+  Fusion, sombra discreta em listas e cartões, brilho do acento embaixo de
+  *Executar backup agora* (apagado quando o botão está desabilitado), setas
+  dos campos numéricos e da seleção recuadas dentro do contorno, com o realce
+  sem encostar na borda.
+- `build_exe.bat`, `build_ui.bat` e `run_tests.bat` usam o `.venv` do projeto
+  quando ele existe, em vez do Python do PATH.
+
+---
+
 ## [3.1.0] — 2026-11-24
 
 ### Adicionado

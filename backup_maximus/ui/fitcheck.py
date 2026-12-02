@@ -107,9 +107,12 @@ def check(verbose: bool = True) -> bool:
             print("Sem elas a medicao usa um substituto de outra largura e nao")
             print("diz nada sobre o layout real. Confira backup_maximus/ui/fonts.")
         return True
-    from .app import MainWindow, apply_theme
+    from . import theme
+    from .app import MainWindow
 
-    apply_theme(False)
+    # Mesmo preparo do programa (Fusion, fontes, folha): medir com o estilo
+    # nativo daria outra largura de subcontrole.
+    theme.iniciar(app, False)
     window = MainWindow(_sample_config(), "fitcheck.ini", ".")
     window.show()
     app.processEvents()

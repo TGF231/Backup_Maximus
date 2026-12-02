@@ -71,6 +71,11 @@ DATAS += [(os.path.join("backup_maximus", "ui", "fonts", nome),
           for nome in sorted(os.listdir(os.path.join("backup_maximus", "ui", "fonts")))
           if nome.lower().endswith((".ttf", ".txt"))]
 
+# Icone do programa: o mesmo arquivo vira o icone do .exe (abaixo) e o da
+# janela, da barra de tarefas e da bandeja, lido por theme.ICONE em runtime.
+DATAS += [(os.path.join("backup_maximus", "ui", "Logo_backup_maximus.ico"),
+           os.path.join("backup_maximus", "ui"))]
+
 # Conjuntos modelo: perfis prontos que o usuario importa pela tela de
 # configuracoes. Sao .ini comuns, lidos pelo mesmo Config.load.
 DATAS += [(os.path.join("modelos", nome), "modelos")
@@ -110,7 +115,7 @@ pyz = PYZ(a.pure)
 _comuns = dict(
     name='BackupMaximus',
     version=VERSION_INFO,
-    icon='Logo_backup_maximus.ico',
+    icon=os.path.join('backup_maximus', 'ui', 'Logo_backup_maximus.ico'),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

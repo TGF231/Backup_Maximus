@@ -53,7 +53,7 @@ LZMANumBlockThreads=4
 
 OutputDir=..\dist
 OutputBaseFilename=BackupMaximus-{#AppVersion}-instalador
-SetupIconFile=..\Logo_backup_maximus.ico
+SetupIconFile=..\backup_maximus\ui\Logo_backup_maximus.ico
 WizardStyle=modern
 ShowLanguageDialog=no
 

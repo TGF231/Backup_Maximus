@@ -17,17 +17,20 @@ Três usos do acento, e a diferença importa:
   3:1 de indicador não textual; por isso ele sobe para tijolo só ali.
 * `accent_soft` é **seleção**: o texto continua por cima, em `ink`.
 
-O que o QSS do Qt não sabe fazer fica de fora, de propósito, em vez de ser
-imitado: sombra (`box-shadow` não existe no QSS — a separação fica na linha
-`border`), o brilho da ação primária e a subida de 2px no hover.
+O que o QSS não alcança vem por código, como no kit PySide6 do MegUI: a
+sombra elevada de lista e cartão e o brilho da ação primária são
+`QGraphicsDropShadowEffect` (`aplicar_efeitos`), na primeira camada do token —
+o Qt só desenha uma. A subida de 2px no hover não existe no QSS e fica de fora.
 """
 
 from __future__ import annotations
 
 import os
+import re
 
 from .megui_tokens import (
-    CLARO, DENSIDADES, ESCALA_TIPO, ESCURO, FONT_MONO, FONT_UI, RAIOS, Paleta,
+    CLARO, DENSIDADES, ELEVACAO, ESCALA_TIPO, ESCURO, ESPACO, FONT_MONO,
+    FONT_UI, RAIOS, Paleta,
 )
 
 #: Mantido como nome público: o resto da interface anota tipos com ele.
@@ -67,6 +70,19 @@ _PILULA = _CONTROLE // 2
 # padding vertical abaixo.
 _PAD_V = 4
 _MIOLO = _CONTROLE - 2 * _PAD_V - 2
+# Subcontrole de campo (setas do numérico, lista da seleção): dentro do
+# contorno, recuado meio-passo da borda, com raio concêntrico (raio do campo
+# − 1px de borda − recuo). Na origem `border` o botão cobria o contorno e o
+# fundo de hover vazava pelo canto arredondado.
+_RECUO = ESPACO["meio"]
+_PASSO_LARG = 24
+_PASSO_ALT = (_CONTROLE - 2 - 2 * _RECUO) // 2
+_PASSO_RAIO = _CAMPO - 1 - _RECUO
+
+#: Ícone do programa: janela, barra de tarefas, bandeja, executável e
+#: instalador saem deste arquivo.
+ICONE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "Logo_backup_maximus.ico")
 
 _active: Paleta = CLARO
 _fontes_carregadas = False
@@ -89,6 +105,111 @@ def carregar_fontes() -> bool:
                 ok = False
     _fontes_carregadas = ok
     return ok
+
+
+def iniciar(app, dark: bool) -> None:
+    """Prepara o QApplication antes de montar qualquer janela.
+
+    Estilo base Fusion (o nativo do Windows mede subcontroles do seu jeito e
+    corta o que a folha posiciona), fontes, ícone e folha já aplicados: o que
+    é montado depois mede com a fonte e o padding do tema.
+    """
+    from PySide6.QtGui import QIcon
+    app.setStyle("Fusion")
+    carregar_fontes()
+    app.setWindowIcon(QIcon(ICONE))
+    set_dark(dark)
+    app.setStyleSheet(stylesheet())
+    global _filtro
+    if _filtro is None:
+        _filtro = _criar_filtro()(app)
+        app.installEventFilter(_filtro)
+    aplicar_efeitos()
+
+
+# ------------------------------------------------------- sombra e brilho
+_SOMBRA = re.compile(r"(-?\d+)(?:px)?\s+(-?\d+)(?:px)?\s+(\d+)(?:px)?\s+(#[0-9A-Fa-f]{6,8})")
+_filtro = None
+
+
+def _cor_css(hex_css: str):
+    """#RRGGBBAA do token (CSS) para QColor, que lê #AARRGGBB."""
+    from PySide6.QtGui import QColor
+    h = hex_css.lstrip("#")
+    cor = QColor("#" + h[:6])
+    if len(h) == 8:
+        cor.setAlpha(int(h[6:], 16))
+    return cor
+
+
+def _sombra(widget) -> None:
+    """Sombra elevada de lista e cartão (megui-sombra-elevada)."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtWidgets import QGraphicsDropShadowEffect
+    x, y, blur, cor = _SOMBRA.search(ELEVACAO[_active.nome]["elevada"]).groups()
+    efeito = QGraphicsDropShadowEffect(widget)
+    efeito.setOffset(QPointF(int(x), int(y)))
+    efeito.setBlurRadius(int(blur) * 2)
+    efeito.setColor(_cor_css(cor))
+    widget.setGraphicsEffect(efeito)
+
+
+def _brilho(widget) -> None:
+    """O acento a 55% embaixo da ação primária; some com ela desabilitada."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QGraphicsDropShadowEffect
+    y, blur = (int(v) for v in re.findall(r"\d+", ELEVACAO["brilhoAcao"])[1:3])
+    r, g, b, a = re.findall(r"[\d.]+", ELEVACAO["brilho"])
+    efeito = QGraphicsDropShadowEffect(widget)
+    # O botão daqui é compacto (28px), não a ação flutuante de 48: mesma cor,
+    # metade do alcance, para o brilho não cobrir o botão de baixo.
+    efeito.setOffset(QPointF(0, y // 4))
+    efeito.setBlurRadius(blur // 2)
+    efeito.setColor(QColor(int(r), int(g), int(b), int(float(a) * 255)))
+    efeito.setEnabled(widget.isEnabled())
+    widget.setGraphicsEffect(efeito)
+
+
+def _efeito_de(widget):
+    from PySide6.QtWidgets import QFrame, QListWidget, QPushButton, QTreeWidget
+    if isinstance(widget, QPushButton) and widget.property("role") == "accent":
+        return _brilho
+    if isinstance(widget, (QListWidget, QTreeWidget)):
+        return _sombra
+    if isinstance(widget, QFrame) and widget.property("role") == "rule":
+        return _sombra
+    return None
+
+
+def aplicar_efeitos() -> None:
+    """(Re)aplica sombra e brilho em tudo o que existe — a cor é do tema."""
+    from PySide6.QtWidgets import QApplication
+    for widget in QApplication.allWidgets():
+        efeito = _efeito_de(widget)
+        if efeito is not None:
+            efeito(widget)
+
+
+def _criar_filtro():
+    from PySide6.QtCore import QEvent, QObject
+
+    class Efeitos(QObject):
+        """Widget novo ganha o efeito ao aparecer; o brilho segue o enabled."""
+
+        def eventFilter(self, obj, evento):
+            tipo = evento.type()
+            if tipo == QEvent.Type.Show and obj.isWidgetType() \
+                    and obj.graphicsEffect() is None:
+                efeito = _efeito_de(obj)
+                if efeito is not None:
+                    efeito(obj)
+            elif tipo == QEvent.Type.EnabledChange and obj.isWidgetType() \
+                    and obj.graphicsEffect() is not None and _efeito_de(obj) is _brilho:
+                obj.graphicsEffect().setEnabled(obj.isEnabled())
+            return False
+
+    return Efeitos
 
 
 def current() -> Paleta:
@@ -281,16 +402,20 @@ QAbstractSpinBox QLineEdit, QComboBox QLineEdit {{
 }}
 /* Todo campo numérico tem setas: com as setas estilizadas, o Qt encolhe a
    área de texto de um QSpinBox sem botões para 1px. */
-QSpinBox {{ padding-right: 28px; }}
+/* Setas dentro do contorno: origem padding, recuo de meio-passo e raio
+   concêntrico — o fundo de hover nunca encosta na borda. */
+QSpinBox {{ padding-right: {_PASSO_LARG + 2 * _RECUO}px; }}
+QSpinBox::up-button, QSpinBox::down-button {{
+    subcontrol-origin: padding; width: {_PASSO_LARG}px; height: {_PASSO_ALT}px;
+    border: none; background: transparent; border-radius: {_PASSO_RAIO}px;
+}}
 QSpinBox::up-button {{
-    subcontrol-origin: border; subcontrol-position: top right;
-    width: 24px; border: none; background: transparent;
-    border-top-right-radius: {_CAMPO}px;
+    subcontrol-position: top right; position: relative;
+    top: {_RECUO}px; right: {_RECUO}px;
 }}
 QSpinBox::down-button {{
-    subcontrol-origin: border; subcontrol-position: bottom right;
-    width: 24px; border: none; background: transparent;
-    border-bottom-right-radius: {_CAMPO}px;
+    subcontrol-position: bottom right; position: relative;
+    top: -{_RECUO}px; right: {_RECUO}px;
 }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {p.border}; }}
 QSpinBox::up-arrow {{ image: url("{cima}"); width: 10px; height: 10px; }}
@@ -316,7 +441,14 @@ QComboBox {{
     padding: 2px 8px;
     min-height: {_MIOLO}px;
 }}
-QComboBox::drop-down {{ border: none; width: 28px; }}
+QComboBox {{ padding-right: {_PASSO_LARG + 2 * _RECUO}px; }}
+QComboBox::drop-down {{
+    subcontrol-origin: padding; subcontrol-position: center right;
+    width: {_PASSO_LARG}px; height: {_CONTROLE - 2 - 2 * _RECUO}px; right: {_RECUO}px;
+    border: none; border-radius: {_PASSO_RAIO}px; background: transparent;
+}}
+QComboBox::drop-down:hover {{ background: {p.border}; }}
+QComboBox::drop-down:disabled {{ background: transparent; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 12px; height: 12px; }}
 QComboBox::down-arrow:disabled {{ image: url("{chevron_off}"); }}
 QComboBox QAbstractItemView {{
@@ -335,7 +467,7 @@ QCheckBox:disabled {{ color: {p.ink3}; }}
 QCheckBox::indicator {{
     width: 16px; height: 16px;
     border: 1px solid {p.border2};
-    border-radius: 4px;
+    border-radius: {_RAIO}px;
     background: {p.surface};
 }}
 QCheckBox::indicator:hover, QCheckBox::indicator:focus {{ border-color: {p.accent_linha}; }}
@@ -372,13 +504,14 @@ QTreeWidget::item:selected, QListWidget::item:selected {{
 QTreeWidget::item:hover:!selected, QListWidget::item:hover:!selected {{
     background: {p.surface2};
 }}
+QHeaderView {{ background: transparent; border: none; }}
 QHeaderView::section {{
-    background: {p.surface};
+    background: transparent;
     color: {p.ink2};
     border: none;
     border-bottom: 1px solid {p.border};
     padding: 6px 8px;
-    font-weight: 600;
+    font-weight: 700;
     font-size: {_DICA};
 }}
 
@@ -440,7 +573,7 @@ QMenu::separator {{ height: 1px; background: {p.border}; margin: 4px 8px; }}
 
 QToolTip {{
     background: {p.ink};
-    color: {p.surface};
+    color: {p.bg};
     border: none;
     border-radius: {_RAIO}px;
     padding: 4px 8px;

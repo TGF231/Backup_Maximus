@@ -44,7 +44,7 @@ class SemCorLiteralTest(unittest.TestCase):
         achados = []
         for caminho in glob.glob(os.path.join(UI, "*.py")):
             for n, linha in enumerate(_ler(caminho).splitlines(), 1):
-                if ".setStyleSheet(" in linha and "theme.stylesheet()" not in linha:
+                if ".setStyleSheet(" in linha and "stylesheet()" not in linha:
                     achados.append(f"{os.path.basename(caminho)}:{n}")
         self.assertEqual(achados, [])
 
@@ -94,11 +94,13 @@ class FolhaDeEstiloTest(unittest.TestCase):
             self.assertNotRegex(folha, r"font-weight:\s*(bold|normal)")
 
     def test_raios_saem_dos_tokens(self):
-        # Pílula = metade da altura de controle; o resto, os raios do MegUI.
-        # O progresso arredonda o trilho de 16px, fora do controle padrão.
+        # Pílula = metade da altura de controle; subcontrole de campo, raio
+        # concêntrico; o resto, os raios do MegUI. O progresso arredonda o
+        # trilho de 16px, fora do controle padrão.
         from backup_maximus.ui.megui_tokens import DENSIDADES, RAIOS
         validos = {RAIOS["base"], RAIOS["campo"], RAIOS["cartao"],
-                   DENSIDADES[self.theme.DENSIDADE]["alturaControle"] // 2, 4, 7, 8, 0}
+                   DENSIDADES[self.theme.DENSIDADE]["alturaControle"] // 2,
+                   RAIOS["campo"] - 1 - self.theme._RECUO, 4, 7, 8, 0}
         for folha in self.folhas:
             raios = {int(r) for r in re.findall(r"radius:\s*(\d+)px", folha)}
             self.assertTrue(raios)
@@ -115,6 +117,11 @@ class FolhaDeEstiloTest(unittest.TestCase):
                    for u in glob.glob(os.path.join(DESIGNER, "*.ui"))
                    if "NoButtons" in _ler(u)]
         self.assertEqual(achados, [])
+
+    def test_subcontrole_dentro_do_contorno(self):
+        # Na origem `border` o botão cobre o contorno e o hover vaza no canto.
+        for folha in self.folhas:
+            self.assertNotIn("subcontrol-origin: border", folha)
 
     def test_sem_sombra_nem_gradiente(self):
         for folha in self.folhas:
@@ -136,6 +143,37 @@ class FolhaDeEstiloTest(unittest.TestCase):
         familias = set(QFontDatabase.families())
         self.assertIn(self.theme.FAMILIA_UI, familias)
         self.assertIn(self.theme.FAMILIA_MONO, familias)
+
+
+class IconeTest(unittest.TestCase):
+    """Um arquivo de ícone para executável, instalador, janela e bandeja."""
+
+    ICO = os.path.join(UI, "Logo_backup_maximus.ico")
+
+    def test_ico_com_tamanhos_pequenos(self):
+        # Barra de tarefas e bandeja usam 16-32px; só o de 256 sai borrado.
+        import struct
+        with open(self.ICO, "rb") as fh:
+            dados = fh.read()
+        quantos = struct.unpack("<H", dados[4:6])[0]
+        lados = {dados[6 + 16 * i] or 256 for i in range(quantos)}
+        self.assertLessEqual({16, 32, 48, 256}, lados)
+
+    def test_exe_e_instalador_usam_o_mesmo_arquivo(self):
+        spec = _ler(os.path.join(RAIZ, "BackupMaximus.spec"))
+        iss = _ler(os.path.join(RAIZ, "installer", "BackupMaximus.iss"))
+        self.assertIn("'backup_maximus', 'ui', 'Logo_backup_maximus.ico'", spec)
+        self.assertIn(r"backup_maximus\ui\Logo_backup_maximus.ico", iss)
+
+    def test_janela_recebe_o_icone(self):
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            raise unittest.SkipTest("PySide6 nao instalado")
+        from backup_maximus.ui import theme
+        app = QApplication.instance() or QApplication([])
+        theme.iniciar(app, False)
+        self.assertFalse(app.windowIcon().isNull())
 
 
 if __name__ == "__main__":

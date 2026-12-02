@@ -446,13 +446,13 @@
           <widget class="QSpinBox" name="spinKeepLast">
            <property name="minimumSize">
             <size>
-             <width>112</width>
+             <width>104</width>
              <height>0</height>
             </size>
            </property>
            <property name="maximumSize">
             <size>
-             <width>112</width>
+             <width>104</width>
              <height>16777215</height>
             </size>
            </property>
@@ -566,13 +566,13 @@
           <widget class="QSpinBox" name="spinWaitSecs">
            <property name="minimumSize">
             <size>
-             <width>112</width>
+             <width>104</width>
              <height>0</height>
             </size>
            </property>
            <property name="maximumSize">
             <size>
-             <width>112</width>
+             <width>104</width>
              <height>16777215</height>
             </size>
            </property>

@@ -159,8 +159,7 @@ class ProgressWindow(QWidget):
 def run(cfg: Config, cfg_path: str, app_dir: str) -> int:
     """Abre a janela e devolve o código de saída (0 = tudo certo)."""
     app = QApplication.instance() or QApplication([])
-    theme.set_dark(cfg.dark_theme)
-    app.setStyleSheet(theme.stylesheet())
+    theme.iniciar(app, cfg.dark_theme)
     window = ProgressWindow(cfg, cfg_path, app_dir)
     window.show()
     app.exec()

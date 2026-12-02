@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QPushButton, QSystemTrayIcon,
     QVBoxLayout, QWidget,
@@ -30,20 +30,8 @@ AUTO_CLOSE_SECONDS = 120
 
 
 def _app_icon() -> QIcon:
-    """Ícone da bandeja, desenhado na cor de acento da paleta ativa."""
-    palette = theme.current()
-    pixmap = QPixmap(32, 32)
-    pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setBrush(QColor(palette.accent))
-    painter.setPen(Qt.NoPen)
-    painter.drawRoundedRect(3, 3, 26, 26, 4, 4)
-    painter.setBrush(QColor(palette.on_accent))
-    for row in range(3):
-        painter.drawRoundedRect(8, 9 + row * 6, 16, 3, 1, 1)
-    painter.end()
-    return QIcon(pixmap)
+    """Ícone da bandeja: o mesmo do programa, da janela e do executável."""
+    return QIcon(theme.ICONE)
 
 
 def _run_backup_now() -> None:
@@ -125,8 +113,7 @@ class ReminderWindow(QWidget):
 def show(cfg: Config, headline: str, detail: str) -> int:
     """Mostra o lembrete. Devolve 0 sempre — lembrete não é falha."""
     app = QApplication.instance() or QApplication([])
-    theme.set_dark(cfg.dark_theme)
-    app.setStyleSheet(theme.stylesheet())
+    theme.iniciar(app, cfg.dark_theme)
 
     window = ReminderWindow(headline, detail)
     tray: QSystemTrayIcon | None = None

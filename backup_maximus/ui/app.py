@@ -306,12 +306,13 @@ def apply_theme(dark: bool) -> None:
     app = QApplication.instance()
     if app is not None:
         app.setStyleSheet(theme.stylesheet())
+        theme.aplicar_efeitos()
 
 
 def run(cfg: Config, cfg_path: str, app_dir: str, first_run: bool) -> int:
     app = QApplication.instance() or QApplication([])
     app.setApplicationName("Backup Maximus")
-    apply_theme(cfg.dark_theme)
+    theme.iniciar(app, cfg.dark_theme)
 
     if not password.prompt(cfg, first_run):
         if first_run:

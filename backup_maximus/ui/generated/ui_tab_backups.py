@@ -254,8 +254,8 @@ class Ui_TabBackups(object):
 
         self.spinKeepLast = QSpinBox(self.rightContents)
         self.spinKeepLast.setObjectName(u"spinKeepLast")
-        self.spinKeepLast.setMinimumSize(QSize(112, 0))
-        self.spinKeepLast.setMaximumSize(QSize(112, 16777215))
+        self.spinKeepLast.setMinimumSize(QSize(104, 0))
+        self.spinKeepLast.setMaximumSize(QSize(104, 16777215))
         self.spinKeepLast.setMaximum(999)
 
         self.gridSet.addWidget(self.spinKeepLast, 2, 3, 1, 1)
@@ -300,8 +300,8 @@ class Ui_TabBackups(object):
 
         self.spinWaitSecs = QSpinBox(self.rightContents)
         self.spinWaitSecs.setObjectName(u"spinWaitSecs")
-        self.spinWaitSecs.setMinimumSize(QSize(112, 0))
-        self.spinWaitSecs.setMaximumSize(QSize(112, 16777215))
+        self.spinWaitSecs.setMinimumSize(QSize(104, 0))
+        self.spinWaitSecs.setMaximumSize(QSize(104, 16777215))
         self.spinWaitSecs.setSingleStep(30)
         self.spinWaitSecs.setMaximum(86400)
 
