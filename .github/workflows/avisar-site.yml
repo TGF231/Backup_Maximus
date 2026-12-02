@@ -5,6 +5,7 @@ name: Avisar o site
 on:
   release:
     types: [published]
+  workflow_dispatch:      # testar o token ou avisar o site à mão
 
 jobs:
   avisar:
