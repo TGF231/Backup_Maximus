@@ -184,3 +184,15 @@ jobs:
             "${{ steps.artefatos.outputs.inst }}" \
             "${{ steps.artefatos.outputs.exe }}" \
             "${{ steps.artefatos.outputs.pasta }}"
+
+      # O release acima é criado com o token do próprio workflow, e evento
+      # gerado por esse token não dispara outro workflow: o avisar-site.yml
+      # não roda para releases publicados aqui. Por isso o aviso sai deste
+      # passo. Sem o secret SITE_DISPATCH ele é pulado e a varredura diária
+      # do site pega o release de qualquer jeito.
+      - name: Avisar o site
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH }}
+        if: env.GH_TOKEN != ''
+        shell: bash
+        run: gh api repos/TGF231/TGF231.github.io/dispatches -f event_type=refresh
