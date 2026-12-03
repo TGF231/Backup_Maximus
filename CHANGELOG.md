@@ -43,6 +43,31 @@ Nada ainda.
 
 ---
 
+## [3.4.0] — 2026-12-03
+
+### Adicionado
+- **Detectar bancos** encontra também os bancos do **SQL Server**: lê as instâncias
+  instaladas no computador e lista os bancos de cada uma, junto com os do Firebird.
+  Cada banco marcado vira um item com a instância como servidor. Instância com o
+  serviço parado aparece como aviso. O botão **…** da origem, em item SQL Server,
+  lista os bancos da instância e preenche origem e servidor.
+
+### Alterado
+- Item de arquivo/pasta mostra só o que usa: arquivo gerado, servidor, porta,
+  usuário, senha, ferramenta e *Testar conexão* aparecem só em item de banco; o
+  *Espelhar*, só em arquivo/pasta e DBF.
+- No menu **Tipo**, Arquivo/Pasta e DBF vêm primeiro, separados dos bancos.
+
+### Corrigido
+- **Backup do SQL Server falhava com "Acesso negado" (erro 3201)** numa instalação
+  padrão: o SQL Server grava o `.bak` com a conta do serviço, que não escreve na
+  pasta de montagem. O programa agora libera a subpasta do item para essa conta e
+  repete o backup, sem precisar de administrador.
+- O `sqlcmd` é procurado também em `Program Files (x86)` e no `C:\Program Files\SqlCmd`
+  (go-sqlcmd), da versão mais nova para a mais antiga.
+
+---
+
 ## [3.3.0] — 2026-12-02
 
 ### Alterado

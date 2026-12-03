@@ -21,7 +21,7 @@ em vez de edição manual de script.
 10. [Segurança](#segurança)
 11. [Armazenamento em nuvem](#armazenamento-em-nuvem)
 12. [Ferramentas embutidas no executável](#ferramentas-embutidas-no-executável)
-13. [Detectar bancos do Firebird](#detectar-bancos-do-firebird)
+13. [Detectar bancos](#detectar-bancos)
 14. [Lembrete de backup](#lembrete-de-backup)
 15. [Editando as telas no Qt Designer](#editando-as-telas-no-qt-designer)
 16. [Testes](#testes)
@@ -221,17 +221,22 @@ existir um instante em que a máquina esteja sem backup nenhum.
 | **Origem** | alias ou `.fdb` | nome do banco | nome do banco | arquivo ou pasta |
 | **Subpasta no zip** | `PDVEXPRESSO` | livre | livre | `PDVEXPRESSO\Arquivos\Log` |
 | **Arquivo gerado** | `PDVEXPRESSO.FBK` | `.bak` | `.sql` | — |
-| **Servidor / porta** | `LOCALHOST` / `3050` | instância / `1433` | host / `3306` | — |
+| **Servidor / porta** | `LOCALHOST` / `3050` | instância (`localhost\SQL2019`) / vazio | host / `3306` | — |
 | **Usuário / senha** | `SYSDBA` | vazio = auth. Windows | usuário | — |
 | **Espelhar (/MIR)** | — | — | — | remove do backup o que sumiu da origem |
 
 Deixar **Arquivo gerado** vazio usa `<nome do item>` + extensão padrão do tipo.
 
+O que está como — na tabela não aparece na tela para aquele tipo: item de arquivo/pasta
+mostra só nome, tipo, origem, subpasta e **Espelhar**; os campos de banco e o **Testar
+conexão** aparecem ao escolher um tipo de banco. No menu **Tipo**, Arquivo/Pasta e DBF vêm
+primeiro, separados dos bancos.
+
 Escolher um tipo de banco **preenche servidor, porta e usuário** com os padrões daquele
-SGBD (`LOCALHOST:3050` e `SYSDBA` no Firebird, `localhost:1433` no SQL Server,
-`localhost:3306` e `root` no MySQL). O preenchimento só ocupa campo vazio: o que você já
-digitou nunca é sobrescrito, para trocar o tipo por engano não apagar configuração pronta.
-Nenhum campo é bloqueado — instalação fora do padrão continua configurável.
+SGBD (`LOCALHOST:3050` e `SYSDBA` no Firebird, a primeira instância instalada neste
+computador no SQL Server, `localhost:3306` e `root` no MySQL). O preenchimento só ocupa
+campo vazio: o que você já digitou nunca é sobrescrito, para trocar o tipo por engano não
+apagar configuração pronta.
 
 **Testar conexão** valida usuário e senha sem gerar dump. Use antes de confiar no
 agendamento: descobrir senha errada agora é melhor do que na primeira madrugada.
@@ -448,13 +453,15 @@ Coloque o arquivo de licença junto do executável em `vendor\` e ele entra no p
 
 ---
 
-## Detectar bancos do Firebird
+## Detectar bancos
 
-Botão **Detectar bancos do Firebird** no conjunto. Digitar o caminho de um `.fdb` à mão é
+Botão **Detectar bancos** no conjunto. Digitar o caminho de um `.fdb` à mão é
 a parte mais chata e mais sujeita a erro de configurar um backup — e o servidor já sabe
 onde os bancos estão.
 
-A aplicação lê a lista direto dele:
+A aplicação lê a lista direto dele.
+
+### Firebird
 
 | Versão | Arquivo | Como é encontrado |
 |---|---|---|
@@ -470,8 +477,28 @@ Um alias cujo arquivo não existe nesta máquina aparece na lista, mas desmarcad
 um banco em outro servidor, e essa decisão é sua. A base de segurança do próprio servidor
 e os blocos de parâmetros `{ }` do Firebird 3+ são ignorados.
 
-**Falta preencher a senha do SYSDBA** em cada item criado — use **Testar conexão** para
-confirmar antes de confiar no agendamento.
+Se a senha do SYSDBA não for a padrão (`masterkey`), preencha em cada item criado — use
+**Testar conexão** para confirmar antes de confiar no agendamento.
+
+### SQL Server
+
+As instâncias instaladas vêm do registro do Windows (`Instance Names\SQL`, nas visões de
+32 e 64 bits); os bancos de cada uma, do catálogo dela (`sys.databases`), pelo `sqlcmd`
+com o usuário do Windows. Instância com o serviço parado não é consultada — aparece como
+aviso no topo da lista. Banco fora de linha (`OFFLINE`, `RESTORING`) entra desmarcado.
+
+Cada banco marcado vira um item SQL Server com o **nome do banco como origem** e a
+**instância como servidor** (`localhost\SQL2019`; a instância padrão é só `localhost`),
+sem porta e sem usuário — entra com a conta do Windows que roda o backup.
+
+O botão **…** da origem, em item SQL Server, lista os bancos da instância escrita em
+Servidor (ou de todas, se ele estiver vazio) e preenche os dois campos.
+
+**Permissão da pasta.** O `BACKUP DATABASE` grava o `.bak` com a conta do serviço do SQL
+Server (`NT Service\MSSQL$<instância>`), não com a sua — e essa conta não escreve na pasta
+de montagem. Quando o SQL Server recusa a gravação (erro 3201), o programa libera a
+subpasta do item para a conta do serviço (`icacls … /grant …:(OI)(CI)M`) e repete. A pasta
+é da montagem, criada pelo próprio programa, então isso não exige administrador.
 
 ---
 
@@ -625,7 +652,7 @@ Saída esperada: `Ran 129 tests ... OK`.
 |---|---|
 | `gbak.exe não encontrado` | Informe o caminho completo no campo **Ferramenta** do item |
 | `Unidade U:\ não ficou disponível` | Pen drive não inserido, ou com outra letra. Espete-o e abra a lista de **Aguardar unidade**: ela é relida a cada abertura e mostra o rótulo do volume, que distingue dois pen drives |
-| `BACKUP DATABASE falhou` … *Operating system error 5* | A conta de serviço do SQL Server não escreve na pasta de montagem. Para servidor remoto, aponte a montagem para um UNC que essa conta enxergue |
+| `BACKUP DATABASE falhou` … *não foi possível liberá-la* | A pasta de montagem é de outro usuário e o programa não pode dar acesso à conta do serviço. Use uma montagem criada pelo programa, ou libere à mão: `icacls <pasta> /grant "NT Service\MSSQL$<instância>:(OI)(CI)M"`. Para servidor remoto, aponte a montagem para um UNC que essa conta enxergue |
 | Backup de rede falha com erro 1326 | Credencial errada na aba **Rede** |
 | Erro 1219 (conflito de credencial) | Já existe sessão com o servidor por outro usuário: `net use \\servidor /delete` |
 | Compactação lenta em árvores grandes | Instale o 7-Zip e informe o caminho, ou deixe autodetectar |
@@ -664,7 +691,7 @@ Abre todas as telas. Para uma só: `abrir_designer.bat tab_backups`.
 | `dialog_preview_tree.ui` | Prévia da árvore |
 | `dialog_destination.ui` | Espaço e limpeza |
 | `window_progress.ui` | Janela do Quick Run |
-| `dialog_aliases.ui` | Bancos registrados no Firebird |
+| `dialog_aliases.ui` | Bancos detectados (Firebird e SQL Server) |
 | `dialog_cloud.ui` | Envio à nuvem |
 | `dialog_cloud_setup.ui` | Cadastro de um serviço de nuvem |
 
@@ -771,7 +798,7 @@ backup_maximus/
     ├── pathedit.py     campo de caminho: arrastar-soltar e validação com atraso
     ├── password.py     trava de senha e diálogos
     ├── preview.py      prévia da árvore e painel de espaço/limpeza
-    ├── alias_dialog.py escolha dos bancos registrados no Firebird
+    ├── alias_dialog.py escolha dos bancos detectados (Firebird e SQL Server)
     ├── cloud_dialog.py configuração do envio à nuvem
     ├── cloud_setup_dialog.py assistente de cadastro do serviço
     ├── reminder_window.py  notificação e janela do lembrete

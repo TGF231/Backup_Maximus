@@ -239,10 +239,10 @@
        <item>
         <widget class="QPushButton" name="btnDetectAliases">
          <property name="text">
-          <string>Detectar bancos do Firebird</string>
+          <string>Detectar bancos</string>
          </property>
          <property name="toolTip">
-          <string>Lê os bancos registrados no aliases.conf / databases.conf e cria um item para cada.</string>
+          <string>Lista os bancos do Firebird (aliases.conf / databases.conf) e das instâncias do SQL Server deste computador e cria um item para cada um marcado.</string>
          </property>
         </widget>
        </item>

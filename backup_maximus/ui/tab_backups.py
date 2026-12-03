@@ -23,8 +23,9 @@ from . import (
 )
 from .pathedit import PathKind, PathState
 
-_TYPE_ORDER = [ItemType.FIREBIRD, ItemType.SQLSERVER, ItemType.MYSQL,
-               ItemType.DBF, ItemType.FILES]
+#: Ordem do menu Tipo: o que é cópia de arquivo primeiro, separado dos bancos.
+_TIPOS_ARQUIVO = [ItemType.FILES, ItemType.DBF]
+_TIPOS_BANCO = [ItemType.FIREBIRD, ItemType.SQLSERVER, ItemType.MYSQL]
 _MODE_ORDER = [SetMode.INCREMENTAL, SetMode.FULL]
 
 #: Servidor, porta e usuário sugeridos por tipo de banco. Preenchidos ao trocar
@@ -52,7 +53,8 @@ _FONTES_SERVIDOR = {
 
 _SOURCE_HINTS = {
     ItemType.FIREBIRD: "Origem: alias ou caminho do .fdb — o botão … lista os bancos registrados",
-    ItemType.SQLSERVER: "Origem: nome do banco no SQL Server",
+    ItemType.SQLSERVER: "Origem: nome do banco no SQL Server — o botão … lista "
+                        "os bancos das instâncias deste computador",
     ItemType.MYSQL: "Origem: nome do banco no MySQL",
     ItemType.DBF: "Origem: arquivo .dbf ou pasta que os contém",
     ItemType.FILES: "Origem: arquivo ou pasta (aceita \\\\servidor\\pasta) — "
@@ -143,11 +145,29 @@ class BackupsTab(QWidget):
         self.item_enabled = ui.chkItemEnabled
         self.item_hint = ui.lblItemHint
         self.item_source_hint = ui.lblItemSourceHint
+        # Só fazem sentido em banco de dados: em arquivo/pasta ficam escondidos.
+        self.campos_banco = (
+            ui.lblItemOutput, self.item_output,
+            ui.lblItemHost, self.item_host, self.item_port,
+            ui.lblItemUser, self.item_user, self.item_pass,
+            ui.lblItemTool, self.item_tool, ui.btnBrowseTool,
+            self.btn_test,
+        )
+
+    def _tipo(self) -> ItemType:
+        return ItemType(self.item_type.currentData())
+
+    def _mostrar_tipo(self, tipo: ItemType) -> None:
+        self.item_type.setCurrentIndex(self.item_type.findData(tipo.value))
 
     def _prepare(self) -> None:
         """Ajustes que dependem do modelo e não cabem no .ui."""
         self.set_mode.addItems([m.label for m in _MODE_ORDER])
-        self.item_type.addItems([t.label for t in _TYPE_ORDER])
+        for tipo in _TIPOS_ARQUIVO:
+            self.item_type.addItem(tipo.label, tipo.value)
+        self.item_type.insertSeparator(self.item_type.count())
+        for tipo in _TIPOS_BANCO:
+            self.item_type.addItem(tipo.label, tipo.value)
 
         for listing in (self.list_sets, self.list_items):
             listing.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -215,6 +235,33 @@ class BackupsTab(QWidget):
             self.item_source.setText(escolha.data())
         return True
 
+    def _menu_bancos_sql(self) -> None:
+        """Bancos das instâncias do SQL Server deste computador.
+
+        Com Servidor preenchido, mostra só os bancos daquela instância; a
+        escolha preenche a origem e, se estava vazio, o servidor.
+        """
+        bancos, avisos = dbdump.descobrir_sql()
+        servidor = self.item_host.text().strip().lower()
+        da_instancia = [b for b in bancos if b.servidor.lower() == servidor]
+        bancos = da_instancia or bancos
+        if not bancos:
+            detalhe = "; ".join(avisos) or "Nenhuma instância instalada aqui."
+            password.info(self, "Nenhum banco do SQL Server encontrado.",
+                          f"{detalhe} Digite o nome do banco em Origem.")
+            return
+        menu = QMenu(self)
+        for banco in bancos:
+            acao = menu.addAction(
+                f"{banco.nome}  ·  {banco.servidor}  ({banco.status})")
+            acao.setData((banco.nome, banco.servidor))
+        botao = self.ui.btnBrowseSource
+        escolha = menu.exec(botao.mapToGlobal(botao.rect().bottomLeft()))
+        if escolha is not None:
+            nome, instancia = escolha.data()
+            self.item_host.setText(instancia)
+            self.item_source.setText(nome)
+
     def _autopreencher_firebird(self) -> None:
         """Item Firebird novo, com um só banco registrado: já vem escolhido."""
         if self.item_source.text().strip():
@@ -225,7 +272,7 @@ class BackupsTab(QWidget):
 
     def _browse_source(self) -> None:
         """Origem pode ser arquivo ou pasta; o tipo do item decide o diálogo."""
-        item_type = _TYPE_ORDER[self.item_type.currentIndex()]
+        item_type = self._tipo()
         start = self.item_source.text().strip() or self.app_dir
         if item_type is ItemType.FIREBIRD:
             if self._menu_aliases_firebird():
@@ -236,8 +283,11 @@ class BackupsTab(QWidget):
         elif item_type is ItemType.DBF:
             chosen = QFileDialog.getExistingDirectory(
                 self, "Escolher pasta com os arquivos DBF", start)
+        elif item_type is ItemType.SQLSERVER:
+            self._menu_bancos_sql()
+            return
         elif item_type.is_database:
-            # SQL Server e MySQL recebem nome de banco, não caminho.
+            # MySQL recebe nome de banco, não caminho.
             password.info(self, "Este tipo não usa caminho.",
                           f"Em {item_type.label}, o campo Origem recebe o nome "
                           f"do banco de dados.")
@@ -383,7 +433,7 @@ class BackupsTab(QWidget):
         self._loading = True
         item = self._current_item() or BackupItem()
         self.item_name.setText(item.name)
-        self.item_type.setCurrentIndex(_TYPE_ORDER.index(item.type))
+        self._mostrar_tipo(item.type)
         self.item_mirror.setChecked(item.mirror)
         self.item_source.setText(item.source)
         self.item_subfolder.setText(item.subfolder)
@@ -434,23 +484,30 @@ class BackupsTab(QWidget):
     def _item_panel_enabled(self, on: bool) -> None:
         """Sem item selecionado nada é editável; com item, tudo é.
 
-        Os campos que não se aplicam ao tipo continuam habilitados — só o
-        texto-fantasma e a dica de rodapé mudam. Bloquear o campo atrapalha
-        quem tem um caso fora do padrão e não ganha nada em troca.
+        O que não se aplica ao tipo não fica desabilitado, fica escondido
+        (`_apply_type_hints`): campo cinza sem motivo parece defeito.
         """
         for w in (self.item_name, self.item_type, self.item_source,
                   self.item_subfolder, self.item_output, self.item_mirror,
                   self.item_host, self.item_port, self.item_user,
                   self.item_pass, self.item_tool, self.item_enabled):
             w.setEnabled(on)
-        item_type = _TYPE_ORDER[self.item_type.currentIndex()]
+        item_type = self._tipo()
         self.btn_test.setEnabled(on and item_type.is_database)
 
     def _apply_type_hints(self) -> None:
-        """Ajusta textos-fantasma e a dica conforme o tipo, sem desabilitar nada."""
-        item_type = _TYPE_ORDER[self.item_type.currentIndex()]
+        """Mostra os campos do tipo e ajusta textos-fantasma e a dica.
+
+        Arquivo/pasta não tem servidor, usuário, ferramenta nem arquivo
+        gerado — esses campos somem; banco não espelha pasta, e o
+        "Espelhar" some.
+        """
+        item_type = self._tipo()
         is_db = item_type.is_database
         has_item = self._current_item() is not None
+        for campo in self.campos_banco:
+            campo.setVisible(is_db)
+        self.item_mirror.setVisible(not is_db)
 
         self.item_hint.setText(_SOURCE_HINTS[item_type])
         self.btn_test.setEnabled(has_item and is_db)
@@ -471,12 +528,7 @@ class BackupsTab(QWidget):
             self.item_port.setPlaceholderText(port)
             self.item_user.setPlaceholderText(user)
         else:
-            self.item_tool.setPlaceholderText("não se aplica a arquivos/pastas")
-            self.item_output.setPlaceholderText("não se aplica a arquivos/pastas")
             self.item_host.set_fonte(lambda: [])
-            self.item_host.setPlaceholderText("não se aplica")
-            self.item_port.setPlaceholderText("")
-            self.item_user.setPlaceholderText("")
 
     def _fill_connection_defaults(self, item_type: ItemType) -> None:
         """Sugere servidor, porta e usuário ao escolher um tipo de banco.
@@ -590,7 +642,7 @@ class BackupsTab(QWidget):
         if not item:
             return
         item.name = self.item_name.text().strip()
-        item.type = _TYPE_ORDER[self.item_type.currentIndex()]
+        item.type = self._tipo()
         item.source = self.item_source.text().strip()
         item.subfolder = self.item_subfolder.text().strip().strip("\\/")
         item.output_name = self.item_output.text().strip()
@@ -607,7 +659,7 @@ class BackupsTab(QWidget):
 
     def _on_type_changed(self) -> None:
         if not self._loading and self._current_item() is not None:
-            item_type = _TYPE_ORDER[self.item_type.currentIndex()]
+            item_type = self._tipo()
             self._fill_connection_defaults(item_type)
             if item_type is ItemType.FIREBIRD:
                 self._autopreencher_firebird()
@@ -760,7 +812,7 @@ class BackupsTab(QWidget):
 
     # ------------------------------------------------- detecção de bancos
     def detect_aliases(self) -> None:
-        """Cria itens a partir dos bancos registrados no Firebird."""
+        """Cria itens a partir dos bancos do Firebird e do SQL Server."""
         bset = self._current_set()
         if not bset:
             password.error(self, "Crie um conjunto antes de adicionar bancos.")
@@ -785,7 +837,12 @@ class BackupsTab(QWidget):
         detail = f"{len(added)} item(ns) criado(s) no conjunto '{bset.name}'."
         if skipped:
             detail += f" {skipped} já estava(m) na lista e foi(ram) ignorado(s)."
-        detail += " Preencha a senha do SYSDBA em cada item antes de rodar."
+        if any(i.type is ItemType.FIREBIRD for i in added):
+            detail += (" Nos itens do Firebird, preencha a senha do SYSDBA se "
+                       "não for a padrão.")
+        if any(i.type is ItemType.SQLSERVER for i in added):
+            detail += (" Os do SQL Server entram com o usuário do Windows que "
+                       "roda o backup; use Testar conexão em um deles.")
         password.info(self, "Bancos adicionados.", detail)
 
     def _test_connection(self) -> None:

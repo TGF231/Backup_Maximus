@@ -1,23 +1,81 @@
-"""Escolha de bancos a partir dos aliases registrados no Firebird.
+"""Escolha de bancos detectados neste computador: Firebird e SQL Server.
 
-Digitar o caminho de um .fdb à mão é a parte mais chata e mais sujeita a erro de
-configurar um backup. O servidor já sabe onde os bancos estão — este diálogo
-lê essa lista e transforma o que você marcar em itens do conjunto.
+Digitar o caminho de um .fdb ou o nome de uma instância à mão é a parte mais
+chata e mais sujeita a erro de configurar um backup. Os servidores já sabem
+onde os bancos estão — o Firebird pelos aliases, o SQL Server pelo catálogo
+de cada instância — e este diálogo transforma o que for marcado em itens.
 """
 
 from __future__ import annotations
 
-import os
+from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHeaderView, QTreeWidgetItem
 
+from .. import dbdump, util
 from .. import firebird_aliases as fbal
-from .. import util
 from ..config import BackupItem, ItemType
-from . import forms, password, widgets
+from . import forms, widgets
 
-_ROLE_ALIAS = Qt.UserRole + 1
+_ROLE_BANCO = Qt.UserRole + 1
+
+
+@dataclass
+class Banco:
+    """Uma linha da lista: o que se vê e o item que ela vira."""
+    nome: str
+    servidor: str          # "Firebird 2.5", "SQL Server · localhost\SQL2019"
+    status: str
+    caminho: str
+    existe: bool
+    tamanho: int
+    tipo: ItemType
+    origem: str
+    host: str = ""
+    port: str = ""
+    user: str = ""
+    tool_path: str = ""
+
+    def item(self, por_pasta: bool) -> BackupItem:
+        pasta = _safe_folder(self.nome)
+        return BackupItem(
+            name=self.nome,
+            type=self.tipo,
+            source=self.origem,
+            subfolder=pasta if por_pasta else "",
+            output_name=f"{pasta}{self.tipo.dump_ext}",
+            host=self.host,
+            port=self.port,
+            user=self.user,
+            tool_path=self.tool_path,
+        )
+
+
+def _do_firebird(alias: fbal.FirebirdAlias) -> Banco:
+    # A origem é o alias, não o caminho: é assim que o gbak resolve pelo
+    # servidor, e continua valendo se o banco mudar de pasta.
+    return Banco(alias.name, alias.instance.label, alias.status, alias.path,
+                 alias.exists, alias.size, ItemType.FIREBIRD, alias.name,
+                 host="LOCALHOST", port="3050", user="SYSDBA",
+                 tool_path=alias.instance.gbak)
+
+
+def _do_sql(banco: dbdump.BancoSql, sqlcmd: str) -> Banco:
+    # Sem usuário: entra com a conta do Windows que roda o backup, que é como
+    # a instância local costuma estar configurada.
+    return Banco(banco.nome, f"SQL Server · {banco.servidor}", banco.status,
+                 banco.arquivo, banco.online, banco.tamanho, ItemType.SQLSERVER,
+                 banco.nome, host=banco.servidor, tool_path=sqlcmd)
+
+
+def detectar() -> tuple[list[Banco], list[str]]:
+    """Todos os bancos deste computador e os avisos de instâncias fora do ar."""
+    bancos = [_do_firebird(a) for a in fbal.discover()]
+    sql, avisos = dbdump.descobrir_sql()
+    sqlcmd = dbdump.sqlcmd_local() if sql else ""
+    bancos += [_do_sql(b, sqlcmd) for b in sql]
+    return bancos, avisos
 
 
 class AliasDialog(QDialog):
@@ -47,46 +105,41 @@ class AliasDialog(QDialog):
     def _scan(self) -> None:
         tree = self.ui.tree
         tree.clear()
-        aliases = fbal.discover()
+        bancos, avisos = detectar()
+        fora = ("<br>Fora do ar: " + "; ".join(avisos) + ".") if avisos else ""
 
-        if not aliases:
+        if not bancos:
             self.ui.lblIntro.setText(
-                "Nenhum alias encontrado. Ou o Firebird não está instalado nesta "
-                "máquina, ou o <b>aliases.conf</b> (2.5) / <b>databases.conf</b> "
-                "(3 ou superior) ainda não tem bancos registrados. Você pode "
-                "adicionar o banco manualmente informando o caminho do .fdb."
+                "Nenhum banco encontrado. O Firebird lista os bancos do "
+                "<b>aliases.conf</b> (2.5) / <b>databases.conf</b> (3 ou "
+                "superior); o SQL Server, os de cada instância em execução. "
+                "Também dá para criar o item à mão." + fora
             )
             self.ui.btnAdd.setEnabled(False)
             self._update_count()
             return
 
-        instances = {a.instance.root for a in aliases}
+        servidores = {b.servidor for b in bancos}
         self.ui.lblIntro.setText(
-            f"{len(aliases)} banco(s) registrado(s) em "
-            f"{len(instances)} instalação(ões) do Firebird. Marque os que devem "
-            f"entrar neste conjunto."
+            f"{len(bancos)} banco(s) em {len(servidores)} servidor(es). Marque "
+            f"os que devem entrar neste conjunto." + fora
         )
         self.ui.btnAdd.setEnabled(True)
 
-        for alias in aliases:
-            node = QTreeWidgetItem([
-                alias.name,
-                alias.instance.label,
-                alias.status,
-                alias.path,
-            ])
+        for banco in bancos:
+            node = QTreeWidgetItem([banco.nome, banco.servidor, banco.status,
+                                    banco.caminho])
             node.setFlags(node.flags() | Qt.ItemIsUserCheckable)
-            # Um alias cujo arquivo não existe agora pode ser um banco em outra
-            # máquina; entra na lista, mas desmarcado, para não ser incluído
-            # sem alguém decidir.
-            node.setCheckState(0, Qt.Checked if alias.exists else Qt.Unchecked)
+            # Banco sem arquivo aqui (alias de outra máquina) ou fora de linha
+            # (SQL Server OFFLINE) entra desmarcado: alguém precisa decidir.
+            node.setCheckState(0, Qt.Checked if banco.existe else Qt.Unchecked)
             node.setIcon(0, widgets.dot_icon(
-                widgets.DOT_OK if alias.exists else widgets.DOT_BAD))
-            if not alias.exists:
+                widgets.DOT_OK if banco.existe else widgets.DOT_BAD))
+            if not banco.existe:
                 node.setForeground(2, widgets.muted_color())
-                node.setToolTip(0, "O arquivo não foi encontrado neste computador. "
+                node.setToolTip(0, "Não está disponível neste computador agora. "
                                    "Pode ser um banco em outro servidor.")
-            node.setData(0, _ROLE_ALIAS, alias)
+            node.setData(0, _ROLE_BANCO, banco)
             tree.addTopLevelItem(node)
 
         self._update_count()
@@ -97,18 +150,18 @@ class AliasDialog(QDialog):
             tree.topLevelItem(index).setCheckState(
                 0, Qt.Checked if checked else Qt.Unchecked)
 
-    def _checked_aliases(self) -> list[fbal.FirebirdAlias]:
+    def _marcados(self) -> list[Banco]:
         tree = self.ui.tree
         result = []
         for index in range(tree.topLevelItemCount()):
             node = tree.topLevelItem(index)
             if node.checkState(0) == Qt.Checked:
-                result.append(node.data(0, _ROLE_ALIAS))
+                result.append(node.data(0, _ROLE_BANCO))
         return result
 
     def _update_count(self) -> None:
-        chosen = self._checked_aliases()
-        total = sum(a.size for a in chosen if a.exists)
+        chosen = self._marcados()
+        total = sum(b.tamanho for b in chosen if b.existe)
         if chosen:
             self.ui.lblCount.setText(
                 f"{len(chosen)} marcado(s) · {util.format_bytes(total)} de bancos"
@@ -119,31 +172,16 @@ class AliasDialog(QDialog):
 
     # ------------------------------------------------------------- resultado
     def _accept(self) -> None:
-        chosen = self._checked_aliases()
+        chosen = self._marcados()
         if not chosen:
             return
-
-        per_folder = self.ui.chkSubfolder.isChecked()
-        for alias in chosen:
-            # A origem é o alias, não o caminho: é assim que o gbak resolve pelo
-            # servidor, e continua valendo se o banco mudar de pasta.
-            item = BackupItem(
-                name=alias.name,
-                type=ItemType.FIREBIRD,
-                source=alias.name,
-                subfolder=_safe_folder(alias.name) if per_folder else "",
-                output_name=f"{_safe_folder(alias.name)}.fbk",
-                host="LOCALHOST",
-                port="3050",
-                user="SYSDBA",
-                tool_path=alias.instance.gbak,
-            )
-            self.chosen.append(item)
+        por_pasta = self.ui.chkSubfolder.isChecked()
+        self.chosen = [b.item(por_pasta) for b in chosen]
         self.accept()
 
 
 def _safe_folder(name: str) -> str:
-    """Nome de alias vira nome de pasta/arquivo: tira o que o Windows recusa."""
+    """Nome de banco vira nome de pasta/arquivo: tira o que o Windows recusa."""
     cleaned = "".join("_" if ch in '<>:"/\\|?*' else ch for ch in name).strip()
     return cleaned.rstrip(". ") or "banco"
 

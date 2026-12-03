@@ -134,18 +134,18 @@ class Ui_AliasDialog(object):
     # setupUi
 
     def retranslateUi(self, AliasDialog):
-        AliasDialog.setWindowTitle(QCoreApplication.translate("AliasDialog", u"Bancos registrados no Firebird", None))
+        AliasDialog.setWindowTitle(QCoreApplication.translate("AliasDialog", u"Backup Maximus \u2014 Bancos detectados", None))
         self.lblIntro.setText("")
         ___qtreewidgetitem = self.tree.headerItem()
         ___qtreewidgetitem.setText(3, QCoreApplication.translate("AliasDialog", u"Arquivo", None))
         ___qtreewidgetitem.setText(2, QCoreApplication.translate("AliasDialog", u"Tamanho", None))
         ___qtreewidgetitem.setText(1, QCoreApplication.translate("AliasDialog", u"Servidor", None))
-        ___qtreewidgetitem.setText(0, QCoreApplication.translate("AliasDialog", u"Alias", None))
+        ___qtreewidgetitem.setText(0, QCoreApplication.translate("AliasDialog", u"Banco", None))
         self.btnAll.setText(QCoreApplication.translate("AliasDialog", u"Marcar todos", None))
         self.btnNone.setText(QCoreApplication.translate("AliasDialog", u"Desmarcar todos", None))
         self.lblCount.setText("")
         self.chkSubfolder.setText(QCoreApplication.translate("AliasDialog", u"Criar uma subpasta por banco dentro do zip", None))
-        self.lblHint.setText(QCoreApplication.translate("AliasDialog", u"Cada banco marcado vira um item do tipo Firebird, com o alias como origem e o gbak da instala\u00e7\u00e3o correspondente. A senha do SYSDBA precisa ser preenchida depois, em cada item.", None))
+        self.lblHint.setText(QCoreApplication.translate("AliasDialog", u"Cada banco marcado vira um item: Firebird com o alias como origem e o gbak da instala\u00e7\u00e3o; SQL Server com o nome do banco e a inst\u00e2ncia como servidor, entrando com o usu\u00e1rio do Windows.", None))
         self.btnRescan.setText(QCoreApplication.translate("AliasDialog", u"Procurar de novo", None))
         self.btnAdd.setText(QCoreApplication.translate("AliasDialog", u"Adicionar selecionados", None))
         self.btnCancel.setText(QCoreApplication.translate("AliasDialog", u"Cancelar", None))

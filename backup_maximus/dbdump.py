@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import shutil
+from dataclasses import dataclass
 
 from .config import BackupItem, ItemType
-from . import util
+from . import logger, util
 
 
 #: Credenciais padrão do Firebird. SYSDBA/masterkey é o par que vem de fábrica
@@ -70,10 +72,7 @@ def find_tool(item: BackupItem) -> str:
         return _search_tool("gbak.exe", dirs)
 
     if item.type is ItemType.SQLSERVER:
-        roots = glob.glob(r"C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\*") + \
-                glob.glob(r"C:\Program Files\Microsoft SQL Server\*")
-        dirs = [os.path.join(r, "Tools", "Binn") for r in roots]
-        return _search_tool("sqlcmd.exe", dirs)
+        return sqlcmd_local()
 
     if item.type is ItemType.MYSQL:
         roots = glob.glob(r"C:\Program Files\MySQL\*") + glob.glob(r"C:\Program Files\MariaDB*")
@@ -112,6 +111,22 @@ def _firebird(item: BackupItem, out_file: str) -> tuple[bool, str]:
 
 
 # ------------------------------------------------------------- SQL Server
+def sqlcmd_local() -> str:
+    """O sqlcmd mais novo instalado: ODBC 18/17 antes do 11, 64 antes de 32 bits.
+
+    O go-sqlcmd (C:\\Program Files\\SqlCmd) entra no fim: aceita os mesmos
+    parâmetros usados aqui.
+    """
+    dirs: list[str] = []
+    for pf in (r"C:\Program Files", r"C:\Program Files (x86)"):
+        raiz = os.path.join(pf, "Microsoft SQL Server")
+        odbc = sorted(glob.glob(os.path.join(raiz, "Client SDK", "ODBC", "*")), reverse=True)
+        versoes = sorted(glob.glob(os.path.join(raiz, "[0-9]*")), reverse=True)
+        dirs += [os.path.join(r, "Tools", "Binn") for r in odbc + versoes]
+    dirs.append(r"C:\Program Files\SqlCmd")
+    return _search_tool("sqlcmd.exe", dirs)
+
+
 def instancias_sql_locais() -> list[str]:
     r"""Instâncias do SQL Server instaladas neste computador, pelo registro.
 
@@ -165,12 +180,17 @@ def _servidores_sql(item: BackupItem) -> list[str]:
     return [base]
 
 
+#: Saída de consulta para ler no programa: sem cabeçalho, sem espaços de coluna.
+_SO_DADOS = ["-h", "-1", "-W"]
+
+
 def _sqlcmd(item: BackupItem, tool: str, query: str,
-            timeout: float | None = None) -> tuple[int, str, str]:
+            timeout: float | None = None,
+            extra: list[str] | None = None) -> tuple[int, str, str]:
     """Roda a consulta tentando cada endereço. Devolve (código, saída, endereço)."""
     code, out, usado = 1, "", ""
     for servidor in _servidores_sql(item):
-        args = [tool, "-S", servidor, "-b", "-l", "15", "-Q", query]
+        args = [tool, "-S", servidor, "-b", "-l", "15", *(extra or []), "-Q", query]
         args += (["-U", item.user, "-P", item.password] if item.user else ["-E"])
         code, out = util.run_process(args, timeout=timeout)
         usado = servidor
@@ -202,18 +222,151 @@ def _sqlserver(item: BackupItem, out_file: str) -> tuple[bool, str]:
         return False, ("sqlcmd.exe nao encontrado. Instale as SQL Server Command Line "
                        "Utilities ou informe o caminho no item.")
 
-    # O BACKUP roda dentro do serviço do SQL Server: a conta de serviço precisa
-    # enxergar e escrever em out_file. Para instância local isso é o caso normal.
-    database = item.source.replace("]", "]]")
-    target = out_file.replace("'", "''")
-    query = (f"BACKUP DATABASE [{database}] TO DISK=N'{target}' "
-             f"WITH COPY_ONLY, INIT, CHECKSUM")
+    if os.path.isfile(out_file):
+        try:
+            os.unlink(out_file)
+        except OSError:
+            pass
 
-    code, out, usado = _sqlcmd(item, sqlcmd, query)
+    # O BACKUP roda dentro do serviço do SQL Server, com a conta do serviço
+    # (NT Service\MSSQL$...), não com a de quem executa o programa. Essa conta
+    # quase nunca escreve na pasta de montagem — erro 3201, "Acesso negado".
+    # A pasta é liberada para ela uma vez e o BACKUP é repetido.
+    code, out, usado = _sqlcmd(item, sqlcmd, _backup_sql(item, out_file))
+    if code == 0 and os.path.isfile(out_file):
+        return True, ""
+    if "3201" in out:
+        ok, erro = _sqlserver_liberando_a_pasta(item, sqlcmd, out_file)
+        if ok:
+            return True, ""
+        out = erro
+    return False, (f"sqlcmd/BACKUP DATABASE falhou em {usado} (rc={code}): "
+                   f"{util.truncate(out)} {_dica_sql(item, usado)}").strip()
+
+
+def _backup_sql(item: BackupItem, arquivo: str) -> str:
+    database = item.source.replace("]", "]]")
+    target = arquivo.replace("'", "''")
+    return (f"BACKUP DATABASE [{database}] TO DISK=N'{target}' "
+            f"WITH COPY_ONLY, INIT, CHECKSUM")
+
+
+#: Conta que roda o serviço do SQL Server: é ela que grava o .bak.
+_CONTA_SERVICO_SQL = (
+    "SET NOCOUNT ON; SELECT service_account FROM sys.dm_server_services "
+    "WHERE filename LIKE '%sqlservr.exe%'")
+
+
+def _conta_servico_sql(item: BackupItem, sqlcmd: str) -> str:
+    code, out, _ = _sqlcmd(item, sqlcmd, _CONTA_SERVICO_SQL, timeout=60, extra=_SO_DADOS)
+    linhas = [l.strip() for l in out.splitlines() if l.strip()]
+    if code == 0 and linhas:
+        conta = linhas[-1]
+        # icacls não conhece o nome que o SCM usa para o sistema local.
+        return "*S-1-5-18" if conta.lower() in ("localsystem", ".\\localsystem") else conta
+    # Sem permissão para a DMV: a conta virtual padrão desde o 2012.
+    nome = item.host.strip().split("\\")[1] if "\\" in item.host else "MSSQLSERVER"
+    return "NT Service\\" + _servico_sql(nome)
+
+
+def _sqlserver_liberando_a_pasta(item: BackupItem, sqlcmd: str,
+                                 out_file: str) -> tuple[bool, str]:
+    """Dá à conta do serviço escrita na pasta do dump e repete o BACKUP.
+
+    A pasta é da montagem, criada por este programa — quem a criou pode
+    mudar a permissão dela sem ser administrador. O arquivo herda a
+    permissão da pasta, então o programa continua lendo e apagando o .bak.
+    """
+    pasta = os.path.dirname(out_file)
+    conta = _conta_servico_sql(item, sqlcmd)
+    code, out = util.run_process(
+        ["icacls", pasta, "/grant", f"{conta}:(OI)(CI)M"], timeout=60)
+    if code != 0:
+        return False, (f"a conta do serviço ({conta}) não tem acesso a {pasta}, e "
+                       f"não foi possível liberá-la: {util.truncate(out, 200)}")
+    logger.info(f"  {conta} liberada para gravar em {pasta}")
+    code, out, _ = _sqlcmd(item, sqlcmd, _backup_sql(item, out_file))
     if code != 0 or not os.path.isfile(out_file):
-        return False, (f"sqlcmd/BACKUP DATABASE falhou em {usado} (rc={code}): "
-                       f"{util.truncate(out)} {_dica_sql(item, usado)}").strip()
+        return False, out
     return True, ""
+
+
+@dataclass
+class BancoSql:
+    """Um banco de usuário numa instância do SQL Server deste computador."""
+    nome: str
+    servidor: str          # endereço para o sqlcmd: localhost\SQL2019
+    estado: str            # ONLINE, OFFLINE, RESTORING...
+    tamanho: int = 0
+    arquivo: str = ""      # .mdf principal
+
+    @property
+    def online(self) -> bool:
+        return self.estado == "ONLINE"
+
+    @property
+    def status(self) -> str:
+        return util.format_bytes(self.tamanho) if self.online else self.estado.lower()
+
+
+def _servico_sql(nome_instancia: str) -> str:
+    return "MSSQLSERVER" if nome_instancia.upper() == "MSSQLSERVER" \
+        else f"MSSQL${nome_instancia}"
+
+
+def servico_rodando(servico: str) -> bool:
+    # "4  RUNNING" sai em inglês mesmo no Windows em português.
+    code, out = util.run_process(["sc", "query", servico], timeout=15)
+    return code == 0 and re.search(r"\b4\s+RUNNING", out) is not None
+
+
+_BANCOS_SQL = (
+    # COLLATE: o catálogo e o banco master podem ter collations diferentes,
+    # e concatenar as colunas sem isso dá "Cannot resolve collation conflict".
+    "SET NOCOUNT ON; SELECT d.name COLLATE DATABASE_DEFAULT + '|' + "
+    "d.state_desc COLLATE DATABASE_DEFAULT + '|' + "
+    "CAST(SUM(CAST(f.size AS bigint)) * 8192 AS varchar(20)) + '|' + "
+    "ISNULL(MIN(CASE WHEN f.type = 0 THEN f.physical_name END) "
+    "COLLATE DATABASE_DEFAULT, '') "
+    "FROM sys.databases d JOIN sys.master_files f ON f.database_id = d.database_id "
+    "WHERE d.database_id > 4 GROUP BY d.name, d.state_desc ORDER BY d.name")
+
+
+def descobrir_sql() -> tuple[list[BancoSql], list[str]]:
+    """Bancos das instâncias locais. Devolve (bancos, avisos por instância).
+
+    Instância com o serviço parado não é consultada — esperar o tempo limite
+    do logon em cada uma deixaria a tela parada sem motivo.
+    """
+    bancos: list[BancoSql] = []
+    avisos: list[str] = []
+    instancias = instancias_sql_locais()
+    if not instancias:
+        return bancos, avisos
+    tool = sqlcmd_local()
+    if not tool:
+        return bancos, ["sqlcmd.exe não encontrado — instale as SQL Server "
+                        "Command Line Utilities"]
+    for nome in instancias:
+        servidor = endereco_sql(nome)
+        if not servico_rodando(_servico_sql(nome)):
+            avisos.append(f"{servidor}: serviço parado")
+            continue
+        item = BackupItem(type=ItemType.SQLSERVER, host=servidor)
+        code, out, _ = _sqlcmd(item, tool, _BANCOS_SQL, timeout=60, extra=_SO_DADOS)
+        if code != 0:
+            avisos.append(f"{servidor}: {util.truncate(out, 160)}")
+            continue
+        for linha in out.splitlines():
+            partes = linha.strip().split("|")
+            if len(partes) != 4:
+                continue
+            nome_bd, estado, tamanho, arquivo = partes
+            bancos.append(BancoSql(nome_bd, servidor, estado,
+                                   int(tamanho) if tamanho.isdigit() else 0,
+                                   os.path.normpath(arquivo) if arquivo else ""))
+        logger.info(f"SQL Server {servidor}: {sum(b.servidor == servidor for b in bancos)} banco(s)")
+    return bancos, avisos
 
 
 def _mysql(item: BackupItem, out_file: str) -> tuple[bool, str]:
