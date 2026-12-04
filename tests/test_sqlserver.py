@@ -127,12 +127,12 @@ class TelaDoItemTest(unittest.TestCase):
     def test_menu_tipo_arquivos_primeiro_e_separados(self):
         aba = self._aba()
         textos = [aba.item_type.itemText(i) for i in range(aba.item_type.count())]
-        self.assertEqual(textos, ["Arquivo/Pasta", "DBF", "", "Firebird",
+        self.assertEqual(textos, ["Arquivo", "Pasta", "DBF", "", "Firebird",
                                   "SQL Server", "MySQL"])
 
     def test_campos_de_banco_so_em_item_de_banco(self):
         aba = self._aba()
-        for linha, banco in ((0, True), (1, False)):     # Firebird, Arquivo/Pasta
+        for linha, banco in ((0, True), (1, False)):     # Firebird, Pasta
             aba.list_items.setCurrentRow(linha)
             self.app.processEvents()
             self.assertEqual(aba._tipo().is_database, banco)

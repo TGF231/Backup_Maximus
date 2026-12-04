@@ -150,10 +150,14 @@ class PathEdit(QLineEdit):
 
     #: (estado, mensagem) sempre que a validação roda
     validated = Signal(object, str)
+    #: caminho solto do Explorer, antes de ir para o campo. Quem liga
+    #: `troca_tipo` aceita arquivo OU pasta e ajusta o tipo aqui.
+    solto = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._kind: PathKind | None = None
+        self.troca_tipo = False
         self.setAcceptDrops(True)
 
         self._timer = QTimer(self)
@@ -223,6 +227,8 @@ class PathEdit(QLineEdit):
     def _accepts(self, path: str) -> bool:
         if not path:
             return False
+        if self.troca_tipo and self.kind in (PathKind.FILE, PathKind.DIR):
+            return os.path.exists(path)
         if self.kind is PathKind.FILE:
             return os.path.isfile(path)
         if self.kind in (PathKind.DIR, PathKind.DESTINATION):
@@ -258,7 +264,9 @@ class PathEdit(QLineEdit):
             event.ignore()
             return
         # Soltar uma pasta num campo que quer arquivo, ou vice-versa, já foi
-        # barrado em _accepts; aqui é só aceitar.
+        # barrado em _accepts — ou, com troca_tipo, quem ouve `solto` troca
+        # o tipo antes de o texto chegar.
+        self.solto.emit(path)
         self.setText(path)
         self._timer.stop()
         self.validate_now()

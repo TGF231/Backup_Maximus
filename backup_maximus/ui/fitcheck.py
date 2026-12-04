@@ -63,7 +63,7 @@ def _sample_config() -> Config:
             subfolder="PDVEXPRESSO", output_name="PDVEXPRESSO.FBK",
             host="LOCALHOST", port="3050", user="SYSDBA",
         ),
-        BackupItem(name="XMLs destinatário", type=ItemType.FILES,
+        BackupItem(name="XMLs destinatário", type=ItemType.FOLDER,
                    source=r"C:\Program Files (x86)\Eagle\PDVExpresso\Arquivos\Xml",
                    subfolder=r"PDVEXPRESSO\Arquivos\XmlDestinatario"),
     ]

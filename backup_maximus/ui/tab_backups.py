@@ -24,7 +24,7 @@ from . import (
 from .pathedit import PathKind, PathState
 
 #: Ordem do menu Tipo: o que é cópia de arquivo primeiro, separado dos bancos.
-_TIPOS_ARQUIVO = [ItemType.FILES, ItemType.DBF]
+_TIPOS_ARQUIVO = [ItemType.FILES, ItemType.FOLDER, ItemType.DBF]
 _TIPOS_BANCO = [ItemType.FIREBIRD, ItemType.SQLSERVER, ItemType.MYSQL]
 _MODE_ORDER = [SetMode.INCREMENTAL, SetMode.FULL]
 
@@ -57,8 +57,10 @@ _SOURCE_HINTS = {
                         "os bancos das instâncias deste computador",
     ItemType.MYSQL: "Origem: nome do banco no MySQL",
     ItemType.DBF: "Origem: arquivo .dbf ou pasta que os contém",
-    ItemType.FILES: "Origem: arquivo ou pasta (aceita \\\\servidor\\pasta) — "
+    ItemType.FILES: "Origem: um arquivo (aceita \\\\servidor\\pasta\\arquivo) — "
                     "também aceita arrastar do Explorer",
+    ItemType.FOLDER: "Origem: uma pasta, com tudo o que tem dentro (aceita "
+                     "\\\\servidor\\pasta) — também aceita arrastar do Explorer",
 }
 
 #: Que tipo de caminho o campo Origem espera, por tipo de item. SQL Server e
@@ -69,7 +71,8 @@ _SOURCE_KIND = {
     ItemType.SQLSERVER: PathKind.NONE,
     ItemType.MYSQL: PathKind.NONE,
     ItemType.DBF: PathKind.ANY,
-    ItemType.FILES: PathKind.ANY,
+    ItemType.FILES: PathKind.FILE,
+    ItemType.FOLDER: PathKind.DIR,
 }
 
 _TOOL_NAMES = {
@@ -145,7 +148,7 @@ class BackupsTab(QWidget):
         self.item_enabled = ui.chkItemEnabled
         self.item_hint = ui.lblItemHint
         self.item_source_hint = ui.lblItemSourceHint
-        # Só fazem sentido em banco de dados: em arquivo/pasta ficam escondidos.
+        # Só fazem sentido em banco de dados: em arquivo e pasta ficam escondidos.
         self.campos_banco = (
             ui.lblItemOutput, self.item_output,
             ui.lblItemHost, self.item_host, self.item_port,
@@ -187,6 +190,10 @@ class BackupsTab(QWidget):
         self.set_staging.kind = PathKind.DESTINATION
         self.item_source.kind = PathKind.ANY
         self.item_tool.kind = PathKind.FILE
+        # Soltar uma pasta num item Arquivo (ou um arquivo num item Pasta)
+        # troca o tipo em vez de recusar: quem arrasta já disse o que quer.
+        self.item_source.troca_tipo = True
+        self.item_source.solto.connect(self._origem_solta)
 
         self.ui.btnBrowseDest.clicked.connect(
             lambda: self._browse(self.set_dest, folder=True))
@@ -262,6 +269,14 @@ class BackupsTab(QWidget):
             self.item_host.setText(instancia)
             self.item_source.setText(nome)
 
+    def _origem_solta(self, caminho: str) -> None:
+        tipo = self._tipo()
+        if tipo not in (ItemType.FILES, ItemType.FOLDER):
+            return
+        certo = ItemType.FOLDER if os.path.isdir(caminho) else ItemType.FILES
+        if certo is not tipo:
+            self._mostrar_tipo(certo)
+
     def _autopreencher_firebird(self) -> None:
         """Item Firebird novo, com um só banco registrado: já vem escolhido."""
         if self.item_source.text().strip():
@@ -292,11 +307,10 @@ class BackupsTab(QWidget):
                           f"Em {item_type.label}, o campo Origem recebe o nome "
                           f"do banco de dados.")
             return
-        else:
+        elif item_type is ItemType.FOLDER:
             chosen = QFileDialog.getExistingDirectory(self, "Escolher pasta", start)
-            if not chosen:
-                chosen, _ = QFileDialog.getOpenFileName(
-                    self, "Ou escolher um arquivo", start)
+        else:
+            chosen, _ = QFileDialog.getOpenFileName(self, "Escolher arquivo", start)
         if chosen:
             self.item_source.setText(os.path.normpath(chosen))
 
@@ -507,7 +521,8 @@ class BackupsTab(QWidget):
         has_item = self._current_item() is not None
         for campo in self.campos_banco:
             campo.setVisible(is_db)
-        self.item_mirror.setVisible(not is_db)
+        # Espelhar é de pasta: com um arquivo só não há o que remover.
+        self.item_mirror.setVisible(item_type in (ItemType.FOLDER, ItemType.DBF))
 
         self.item_hint.setText(_SOURCE_HINTS[item_type])
         self.btn_test.setEnabled(has_item and is_db)

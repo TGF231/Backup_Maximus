@@ -26,7 +26,10 @@ class ItemType(str, Enum):
     SQLSERVER = "sqlserver"
     MYSQL = "mysql"
     DBF = "dbf"
+    #: "files" ficou com o nome antigo: era "Arquivo/Pasta" e é o que as
+    #: configurações gravadas já têm. Hoje é só arquivo; pasta é FOLDER.
     FILES = "files"
+    FOLDER = "folder"
 
     @property
     def is_database(self) -> bool:
@@ -47,7 +50,8 @@ class ItemType(str, Enum):
             ItemType.SQLSERVER: "SQL Server",
             ItemType.MYSQL: "MySQL",
             ItemType.DBF: "DBF",
-            ItemType.FILES: "Arquivo/Pasta",
+            ItemType.FILES: "Arquivo",
+            ItemType.FOLDER: "Pasta",
         }[self]
 
 
@@ -59,6 +63,28 @@ class SetMode(str, Enum):
     def label(self) -> str:
         return ("Incremental (1 zip fixo)" if self is SetMode.INCREMENTAL
                 else "Completo (zip por execução)")
+
+
+def tipo_de_copia(source: str) -> ItemType:
+    """Arquivo ou Pasta para um item gravado como "Arquivo/Pasta" (até 3.4).
+
+    Caminho local se confere no disco; UNC não — o compartilhamento pode
+    estar fora do ar e travaria a abertura —, e aí vale a extensão. Errar
+    aqui só muda o rótulo: a cópia já trata arquivo e pasta pelo que achar.
+    """
+    from . import util
+    origem = source.strip()
+    if origem and not util.is_unc(origem):
+        if os.path.isdir(origem):
+            return ItemType.FOLDER
+        if os.path.isfile(origem):
+            return ItemType.FILES
+    return ItemType.FILES if os.path.splitext(origem)[1] else ItemType.FOLDER
+
+
+def _tipo_lido(raw: str, source: str) -> ItemType:
+    tipo = parse_enum(ItemType, raw, ItemType.FILES)
+    return tipo_de_copia(source) if tipo is ItemType.FILES else tipo
 
 
 def parse_enum(cls, raw: str, default):
@@ -332,7 +358,7 @@ class Config:
                 isec = f"item.{s}.{k}"
                 bs.items.append(BackupItem(
                     name=get(isec, "name", f"item{k}"),
-                    type=parse_enum(ItemType, get(isec, "type", "files"), ItemType.FILES),
+                    type=_tipo_lido(get(isec, "type", "files"), get(isec, "source")),
                     source=get(isec, "source"),
                     subfolder=get(isec, "subfolder"),
                     output_name=get(isec, "output_name"),

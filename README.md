@@ -63,7 +63,8 @@ mas sem depender do robocopy.
 | SQL Server | `sqlcmd` executando `BACKUP DATABASE … WITH COPY_ONLY, INIT, CHECKSUM` |
 | MySQL / MariaDB | `mysqldump --single-transaction --routines --triggers --events` |
 | DBF | cópia dos arquivos `.dbf` |
-| Arquivo/Pasta | cópia incremental, com espelhamento opcional (`/MIR`) |
+| Arquivo | cópia de um arquivo, só quando mudou |
+| Pasta | cópia incremental da pasta, com espelhamento opcional (`/MIR`) |
 
 Origem e destino aceitam caminho local, unidade removível ou UNC (`\\servidor\pasta`).
 
@@ -78,8 +79,8 @@ Correspondência direta entre o que o script fazia e onde isso é configurado ag
 | `:VERIFICA_UNIDADE` / `if exist U:\` em laço | Campo **Aguardar unidade** = `U:\` no conjunto |
 | `IF NOT EXIST … mkdir` para montar a árvore | Automático: a subpasta de cada item é criada sozinha |
 | `GBAK -B -V -user SYSDBA … LOCALHOST:PDVEXPRESSO` | Item tipo **Firebird**, origem `PDVEXPRESSO`, servidor `LOCALHOST` |
-| `ROBOCOPY … nfceConfig.ini "C:\Backup\PDVEXPRESSO"` | Item **Arquivo/Pasta**, subpasta `PDVEXPRESSO` |
-| `ROBOCOPY … XmlDestinatario … /MIR` | Item **Arquivo/Pasta** com **Espelhar (/MIR)** marcado |
+| `ROBOCOPY … nfceConfig.ini "C:\Backup\PDVEXPRESSO"` | Item **Arquivo**, subpasta `PDVEXPRESSO` |
+| `ROBOCOPY … XmlDestinatario … /MIR` | Item **Pasta** com **Espelhar (/MIR)** marcado |
 | `WinRAR a -agDDMMYYYYHHMM -afzip U:\BKP_MAXIMUS "C:\BACKUP"` | Conjunto: nome `BKP_MAXIMUS`, destino `U:\`, modo **Completo** |
 | Blocos `echo` com barra de progresso ASCII | Janela de progresso nativa, com tempo decorrido |
 | Comentar linhas com `REM` para cliente sem PDV | Desmarcar **Item habilitado** |
@@ -216,21 +217,25 @@ existir um instante em que a máquina esteja sem backup nenhum.
 
 **Dados do item:**
 
-| Campo | Firebird | SQL Server | MySQL | Arquivo/Pasta |
-|---|---|---|---|---|
-| **Origem** | alias ou `.fdb` | nome do banco | nome do banco | arquivo ou pasta |
-| **Subpasta no zip** | `PDVEXPRESSO` | livre | livre | `PDVEXPRESSO\Arquivos\Log` |
-| **Arquivo gerado** | `PDVEXPRESSO.FBK` | `.bak` | `.sql` | — |
-| **Servidor / porta** | `LOCALHOST` / `3050` | instância (`localhost\SQL2019`) / vazio | host / `3306` | — |
-| **Usuário / senha** | `SYSDBA` | vazio = auth. Windows | usuário | — |
-| **Espelhar (/MIR)** | — | — | — | remove do backup o que sumiu da origem |
+| Campo | Firebird | SQL Server | MySQL | Arquivo | Pasta |
+|---|---|---|---|---|---|
+| **Origem** | alias ou `.fdb` | nome do banco | nome do banco | um arquivo | uma pasta |
+| **Subpasta no zip** | `PDVEXPRESSO` | livre | livre | `PDVEXPRESSO` | `PDVEXPRESSO\Arquivos\Log` |
+| **Arquivo gerado** | `PDVEXPRESSO.FBK` | `.bak` | `.sql` | — | — |
+| **Servidor / porta** | `LOCALHOST` / `3050` | instância (`localhost\SQL2019`) / vazio | host / `3306` | — | — |
+| **Usuário / senha** | `SYSDBA` | vazio = auth. Windows | usuário | — | — |
+| **Espelhar (/MIR)** | — | — | — | — | remove do backup o que sumiu da origem |
 
 Deixar **Arquivo gerado** vazio usa `<nome do item>` + extensão padrão do tipo.
 
-O que está como — na tabela não aparece na tela para aquele tipo: item de arquivo/pasta
-mostra só nome, tipo, origem, subpasta e **Espelhar**; os campos de banco e o **Testar
-conexão** aparecem ao escolher um tipo de banco. No menu **Tipo**, Arquivo/Pasta e DBF vêm
-primeiro, separados dos bancos.
+O que está como — na tabela não aparece na tela para aquele tipo: item de arquivo ou
+pasta mostra só nome, tipo, origem e subpasta (e **Espelhar**, na pasta); os campos de
+banco e o **Testar conexão** aparecem ao escolher um tipo de banco. No menu **Tipo**,
+Arquivo, Pasta e DBF vêm primeiro, separados dos bancos.
+
+Arrastar uma pasta do Explorer para a origem de um item **Arquivo** (ou um arquivo para um
+item **Pasta**) troca o tipo. Configuração da versão 3.4 ou anterior, onde os dois eram um
+tipo só, abre com cada item já como Arquivo ou Pasta, conforme a origem.
 
 Escolher um tipo de banco **preenche servidor, porta e usuário** com os padrões daquele
 SGBD (`LOCALHOST:3050` e `SYSDBA` no Firebird, a primeira instância instalada neste

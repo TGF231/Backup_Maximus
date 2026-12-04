@@ -43,6 +43,17 @@ Nada ainda.
 
 ---
 
+## [3.5.0] — 2026-12-04
+
+### Alterado
+- **Arquivo** e **Pasta** são tipos separados no menu **Tipo** (antes, um só:
+  "Arquivo/Pasta"). O botão **…** da origem abre o seletor certo, a validação cobra
+  arquivo ou pasta, e o *Espelhar* aparece só em Pasta e DBF. Arrastar uma pasta para
+  um item Arquivo (ou o contrário) troca o tipo. Configurações antigas abrem com cada
+  item já como Arquivo ou Pasta, conforme a origem; o backup em si não muda.
+
+---
+
 ## [3.4.0] — 2026-12-03
 
 ### Adicionado
