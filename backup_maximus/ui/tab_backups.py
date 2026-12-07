@@ -833,7 +833,7 @@ class BackupsTab(QWidget):
             password.error(self, "Crie um conjunto antes de adicionar bancos.")
             return
 
-        found = alias_dialog.pick(self)
+        found = alias_dialog.pick(self, {i.name for i in bset.items})
         if not found:
             return
 

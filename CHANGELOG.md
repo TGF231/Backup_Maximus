@@ -43,6 +43,18 @@ Nada ainda.
 
 ---
 
+## [3.6.0] — 2026-12-07
+
+### Adicionado
+- **Procurar no disco**, em **Detectar bancos**: acha os bancos que nenhum servidor
+  registrou — Firebird aberto por caminho, `.mdf` desanexado do SQL Server, Access
+  (`.mdb`/`.accdb`), SQLite, pastas de DBF e bancos do MySQL — e os lista junto com os
+  detectados. Firebird vira item pelo caminho, com o `gbak` da versão que abre o banco;
+  Access, SQLite e `.mdf` desanexado viram cópia de arquivo; DBF, a pasta. Cópias,
+  testes e bancos vazios entram desmarcados, e nomes repetidos ganham a pasta no nome.
+
+---
+
 ## [3.5.0] — 2026-12-04
 
 ### Alterado

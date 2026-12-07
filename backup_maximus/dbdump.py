@@ -332,6 +332,28 @@ _BANCOS_SQL = (
     "WHERE d.database_id > 4 GROUP BY d.name, d.state_desc ORDER BY d.name")
 
 
+def arquivos_sql_anexados() -> set[str]:
+    """Todo .mdf/.ndf/.ldf em uso pelas instâncias locais em execução.
+
+    Serve à busca no disco: arquivo anexado já sai pela detecção do SQL
+    Server, e copiá-lo com o serviço rodando daria um arquivo inconsistente.
+    """
+    usados: set[str] = set()
+    tool = sqlcmd_local()
+    if not tool:
+        return usados
+    for nome in instancias_sql_locais():
+        if not servico_rodando(_servico_sql(nome)):
+            continue
+        item = BackupItem(type=ItemType.SQLSERVER, host=endereco_sql(nome))
+        code, out, _ = _sqlcmd(item, tool, "SET NOCOUNT ON; SELECT physical_name "
+                               "FROM sys.master_files", timeout=60, extra=_SO_DADOS)
+        if code == 0:
+            usados |= {os.path.normcase(os.path.normpath(l.strip()))
+                       for l in out.splitlines() if l.strip()}
+    return usados
+
+
 def descobrir_sql() -> tuple[list[BancoSql], list[str]]:
     """Bancos das instâncias locais. Devolve (bancos, avisos por instância).
 

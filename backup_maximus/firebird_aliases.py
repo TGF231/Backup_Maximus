@@ -200,6 +200,37 @@ def read_aliases(instance: FirebirdInstance) -> list[FirebirdAlias]:
     return result
 
 
+#: ODS (versão do formato em disco) -> versão do Firebird que o abre.
+_ODS_VERSAO = {10: ("1",), 11: ("2",), 12: ("3",), 13: ("4", "5")}
+
+
+def ods_do_arquivo(caminho: str) -> int:
+    """Versão principal do ODS lida do cabeçalho do banco; 0 se não der.
+
+    O cabeçalho é a primeira página: 16 bytes de cabeçalho de página, o
+    tamanho da página (2 bytes) e o ODS (2 bytes, com o bit 0x8000 de
+    "formato do Firebird")."""
+    import struct
+    try:
+        with open(caminho, "rb") as f:
+            dados = f.read(20)
+    except OSError:
+        return 0
+    if len(dados) < 20 or dados[0] != 1:      # página 0 é do tipo cabeçalho (1)
+        return 0
+    return struct.unpack("<H", dados[18:20])[0] & 0x7FFF
+
+
+def gbak_para(caminho: str, instancias: list[FirebirdInstance]) -> str:
+    """gbak da instalação que abre esse banco; senão o da mais nova."""
+    versoes = _ODS_VERSAO.get(ods_do_arquivo(caminho), ())
+    com_gbak = [i for i in instancias if i.gbak]
+    for inst in com_gbak:
+        if inst.version.split(".")[0] in versoes:
+            return inst.gbak
+    return com_gbak[0].gbak if com_gbak else ""
+
+
 def discover() -> list[FirebirdAlias]:
     """Todos os aliases de todas as instalações encontradas."""
     aliases: list[FirebirdAlias] = []

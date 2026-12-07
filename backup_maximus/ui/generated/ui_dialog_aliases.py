@@ -109,6 +109,11 @@ class Ui_AliasDialog(object):
 
         self.actionsLayout.addWidget(self.btnRescan)
 
+        self.btnDisk = QPushButton(AliasDialog)
+        self.btnDisk.setObjectName(u"btnDisk")
+
+        self.actionsLayout.addWidget(self.btnDisk)
+
         self.actionsSpacer = QSpacerItem(1, 0, QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
         self.actionsLayout.addItem(self.actionsSpacer)
@@ -145,8 +150,12 @@ class Ui_AliasDialog(object):
         self.btnNone.setText(QCoreApplication.translate("AliasDialog", u"Desmarcar todos", None))
         self.lblCount.setText("")
         self.chkSubfolder.setText(QCoreApplication.translate("AliasDialog", u"Criar uma subpasta por banco dentro do zip", None))
-        self.lblHint.setText(QCoreApplication.translate("AliasDialog", u"Cada banco marcado vira um item: Firebird com o alias como origem e o gbak da instala\u00e7\u00e3o; SQL Server com o nome do banco e a inst\u00e2ncia como servidor, entrando com o usu\u00e1rio do Windows.", None))
+        self.lblHint.setText(QCoreApplication.translate("AliasDialog", u"Cada banco marcado vira um item: Firebird com o alias como origem e o gbak da instala\u00e7\u00e3o; SQL Server com o nome do banco e a inst\u00e2ncia como servidor, entrando com o usu\u00e1rio do Windows. Achados no disco: Firebird pelo caminho; Access, SQLite e .mdf desanexado como c\u00f3pia de arquivo; DBF pela pasta.", None))
         self.btnRescan.setText(QCoreApplication.translate("AliasDialog", u"Procurar de novo", None))
+#if QT_CONFIG(tooltip)
+        self.btnDisk.setToolTip(QCoreApplication.translate("AliasDialog", u"Procura nos discos fixos arquivos de banco que nenhum servidor registrou: Firebird, SQL Server (.mdf), Access, SQLite, DBF e MySQL.", None))
+#endif // QT_CONFIG(tooltip)
+        self.btnDisk.setText(QCoreApplication.translate("AliasDialog", u"Procurar no disco", None))
         self.btnAdd.setText(QCoreApplication.translate("AliasDialog", u"Adicionar selecionados", None))
         self.btnCancel.setText(QCoreApplication.translate("AliasDialog", u"Cancelar", None))
     # retranslateUi

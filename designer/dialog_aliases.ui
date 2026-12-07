@@ -93,7 +93,7 @@
     <widget class="QLabel" name="lblHint">
      <property name="role" stdset="0"><string notr="true">hint</string></property>
      <property name="wordWrap"><bool>true</bool></property>
-     <property name="text"><string>Cada banco marcado vira um item: Firebird com o alias como origem e o gbak da instalação; SQL Server com o nome do banco e a instância como servidor, entrando com o usuário do Windows.</string></property>
+     <property name="text"><string>Cada banco marcado vira um item: Firebird com o alias como origem e o gbak da instalação; SQL Server com o nome do banco e a instância como servidor, entrando com o usuário do Windows. Achados no disco: Firebird pelo caminho; Access, SQLite e .mdf desanexado como cópia de arquivo; DBF pela pasta.</string></property>
     </widget>
    </item>
 
@@ -103,6 +103,12 @@
      <item>
       <widget class="QPushButton" name="btnRescan">
        <property name="text"><string>Procurar de novo</string></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btnDisk">
+       <property name="toolTip"><string>Procura nos discos fixos arquivos de banco que nenhum servidor registrou: Firebird, SQL Server (.mdf), Access, SQLite, DBF e MySQL.</string></property>
+       <property name="text"><string>Procurar no disco</string></property>
       </widget>
      </item>
      <item>

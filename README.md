@@ -499,6 +499,33 @@ sem porta e sem usuário — entra com a conta do Windows que roda o backup.
 O botão **…** da origem, em item SQL Server, lista os bancos da instância escrita em
 Servidor (ou de todas, se ele estiver vazio) e preenche os dois campos.
 
+### Procurar no disco
+
+Banco que nenhum servidor registrou — o `.fdb` aberto por caminho, o `.mdf` desanexado,
+o Access, a pasta de DBFs — só aparece procurando nos arquivos. O botão **Procurar no
+disco** varre os discos fixos em segundo plano (`os.scandir`, alguns segundos num disco
+comum; **Parar busca** interrompe e mantém o que já achou) e acrescenta à lista:
+
+| Família | Extensões | Vira item |
+|---|---|---|
+| Firebird | `.fdb` `.gdb` `.ib` | Firebird pelo **caminho**, no servidor local (`LOCALHOST/3050`, `SYSDBA`); o `gbak` é o da instalação que abre aquele ODS (lido do cabeçalho do arquivo) |
+| SQL Server | `.mdf` | Arquivo (cópia do `.mdf`) — banco desanexado |
+| Access | `.mdb` `.accdb` | Arquivo |
+| SQLite | `.sqlite` `.sqlite3` `.db3` | Arquivo |
+| DBF | `.dbf` | DBF, uma linha **por pasta** |
+| MySQL | `.ibd` `.frm` `.myd` | MySQL, uma linha por pasta de banco, com o nome dela como banco |
+
+Ficam de fora `Windows`, `AppData`, lixeira, `node_modules` e pastas de sistema; as
+bases do próprio servidor (`security*.fdb`, `master.mdf`, `msdb`, `tempdb`, esquemas
+internos do MySQL); e o que já está na lista — o arquivo de um alias e o `.mdf` de uma
+instância em execução.
+
+Entra **desmarcado** o que pede uma decisão: caminho com palavra de cópia (`backup`,
+`bkp`, `copia`, `old`, `migra`, `teste`, `original`…), banco com menos de 64 KB, DBF,
+SQLite e `.mdf` de uma instância parada (inicie o serviço e use a detecção do SQL
+Server, que faz o backup consistente). Dois bancos com o mesmo nome ganham a pasta no
+nome do item — `DADOS (Loja2)` — para um `.fbk` não sobrescrever o outro.
+
 **Permissão da pasta.** O `BACKUP DATABASE` grava o `.bak` com a conta do serviço do SQL
 Server (`NT Service\MSSQL$<instância>`), não com a sua — e essa conta não escreve na pasta
 de montagem. Quando o SQL Server recusa a gravação (erro 3201), o programa libera a
